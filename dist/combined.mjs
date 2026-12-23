@@ -1,7 +1,7 @@
 import {readScheduleWorkbook,dReviewRows,incomeSplit} from './schedule-d.mjs';
 import {calculatedReview,orderedReview} from './calculated.mjs';
 import {guide,sourceLink,definitionIssues,definitionWarnings} from './fv7.mjs';
-import {amount,rounded,fields,reconcile,exportXml,scheduleOFields,usd,wholeCents} from './engine.mjs';
+import {amount,rounded,fields,reconcile,exportXml,scheduleOFieldsFor,formVersion,usd,wholeCents} from './engine.mjs';
 import {fcSchema} from './fc-schema.mjs';
 const columnCodes=['D050',null,'D150','D160','D200','D210','D220','D230','D280','C150'];
 export function readSfc(book,options={}){
@@ -83,18 +83,18 @@ export function mountCombined(getMeta,getBalance,getSchedule){
    const sfc=direct?getSchedule():readSfc(XLSX.read(await sf.arrayBuffer(),{type:'array'}),{payrollField:$('payrollField').value,incomeField:$('incomeField').value,incomeSplit:$('splitRevenue').checked?{field:$('incomeField2').value,cents:wholeCents(amount($('incomeSplitAmount').value))}:null});const balance=getBalance();reviewed=combineReports(balance,sfc,meta);
    reviewed.metadata=JSON.stringify(meta);
    const headers='<table><thead><tr><th>NMLS field</th><th>Original amount</th><th>XML amount</th></tr></thead><tbody>';
-   $('combinedPreview').innerHTML='<p>'+esc(definitionWarnings(balance.groups).join(' '))+'</p><p>Gross income source: '+esc(sfc.grossSource)+'</p>'+headers+Object.entries(reviewed.result.groups).filter(([c])=>!fields[c]).sort().map(([c,v])=>'<tr><td>'+c+'<br><small>'+esc(guide(c))+' <a href="'+sourceLink(c)+'" target="_blank" rel="noopener">FV7</a></small></td><td>'+usd(v)+'</td><td>'+rounded(v)+'</td></tr>').join('')+'</tbody></table>';
+   $('combinedPreview').innerHTML='<p>'+esc(definitionWarnings(balance.groups).join(' '))+'</p><p>Gross income source: '+esc(sfc.grossSource)+'</p>'+headers+Object.entries(reviewed.result.groups).filter(([c])=>!fields[c]).sort().map(([c,v])=>'<tr><td>'+c+'<br><small>'+esc(guide(c))+' <a href="'+sourceLink(c,formVersion(meta.date)||7)+'" target="_blank" rel="noopener">FV'+(formVersion(meta.date)||7)+'</a></small></td><td>'+usd(v)+'</td><td>'+rounded(v)+'</td></tr>').join('')+'</tbody></table>';
    $('combinedPreview').innerHTML+='<h3>Balance sheet in NMLS filing order</h3>'+headers+['Assets','Liabilities','Equity'].map(section=>'<tr class="section-divider '+section.toLowerCase()+'"><th colspan="3">'+section+'</th></tr>'+orderedReview(balance.groups).filter(r=>r.section===section).map(r=>'<tr class="calculated-row"><td>'+r.code+' — '+esc(r.label)+'<br><small>'+esc(r.formula||'Input')+'</small></td><td>'+usd(r.cents)+'</td><td>'+r.whole+'</td></tr>').join('')).join('')+'</tbody></table><p class="small">Calculated checks are review only; unassigned inputs count as zero.</p>';
    if(sfc.calculated)$('combinedPreview').innerHTML+='<h3>Schedules C & D filing review</h3>'+headers+dReviewRows(sfc).map(r=>'<tr class="'+(r.deps?'calculated-row':'')+'"><td>'+r.code+' — '+esc(r.label)+'</td><td>'+usd(r.cents)+'</td><td>'+r.whole+'</td></tr>').join('')+'</tbody></table>';
    if(meta.rollforward&&[meta.rollforward.begin,meta.rollforward.net,meta.rollforward.adjust].every(Number.isSafeInteger))$('combinedPreview').innerHTML+='<h3>Equity rollforward</h3><p>Included in the XML: B350A '+esc(usd(meta.rollforward.begin))+', B350B '+esc(usd(meta.rollforward.net))+', B350N '+esc(usd(meta.rollforward.adjust))+'. NMLS calculates the ending balance.</p>';
-   $('combinedPreview').innerHTML+='<h3>Schedule O</h3><p>All '+scheduleOFields.length+' Schedule O fields ('+scheduleOFields[0].replace('_1','')+' through '+scheduleOFields.at(-1).replace('_1','')+') are included in the XML as 0.</p>';
+   {const o=scheduleOFieldsFor(formVersion(meta.date)||7);$('combinedPreview').innerHTML+='<h3>Schedule O</h3><p>All '+o.length+' Schedule O fields ('+o[0].replace('_1','')+' through '+o.at(-1).replace('_1','')+') are included in the XML as 0.</p>';}
    if(sfc.warnings?.length)$('combinedPreview').innerHTML+='<p>'+esc(sfc.warnings.join(' '))+'</p>';
    if(reviewed.issues.length)$('combinedStatus').innerHTML='<strong>The XML cannot be downloaded yet.</strong> Fix '+(reviewed.issues.length===1?'this':'these')+' and review again:<ul>'+[...new Set(reviewed.issues)].map(i=>'<li>'+esc(i)+'</li>').join('')+'</ul>';else $('combinedStatus').textContent='Combined balance sheet and income statement checks passed. Confirm your review to download.';
   }catch(e){reviewed=null;$('combinedStatus').textContent=e.message;failed=true;}finally{$('reviewCombined').disabled=false;hint(failed?'see the message above.':'');}
  };
  $('combinedXml').onclick=()=>{
   if(!reviewed?.xml||!$('combinedConfirm').checked)return;
-  try{const meta=getMeta();if(JSON.stringify(meta)!==reviewed.metadata){reset();$('combinedStatus').textContent='Client or reporting details changed. Review the completed worksheets again.';return;}const xml=exportXml(reviewed.result,meta);const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));const a=document.createElement('a');a.href=url;a.download=meta.company.replace(/[^a-z0-9]+/gi,'-')+'-Combined-FC-'+meta.date+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);$('combinedStatus').textContent='Combined Financial Condition XML downloaded. Complete remaining required schedules and completeness checks in NMLS.';}catch(e){$('combinedStatus').textContent=e.message;}
+  try{const meta=getMeta();if(JSON.stringify(meta)!==reviewed.metadata){reset();$('combinedStatus').textContent='Client or reporting details changed. Review the completed worksheets again.';return;}const xml=exportXml(reviewed.result,meta);const url=URL.createObjectURL(new Blob([xml],{type:'application/xml'}));const a=document.createElement('a');a.href=url;a.download=meta.company.replace(/[^a-z0-9]+/gi,'-')+'-Combined-FC-'+(formVersion(meta.date)===6?'FV6-':'')+meta.date+'.xml';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);$('combinedStatus').textContent='Combined Financial Condition XML downloaded. Complete remaining required schedules and completeness checks in NMLS.';}catch(e){$('combinedStatus').textContent=e.message;}
  };
  hint();
 }

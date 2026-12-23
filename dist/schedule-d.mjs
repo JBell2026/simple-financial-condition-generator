@@ -78,7 +78,7 @@ export function buildScheduleD(rows,options={}){
  if(!active.length)issues.push('Add or import expense lines for Schedule D.');if(active.length>75)issues.push('Include no more than 75 expense lines.');
  for(const r of active){if(!dFieldMap[r.field]){issues.push('Choose a Schedule D field: '+r.label+'.');continue;}if(!Number.isSafeInteger(r.cents)){issues.push('Invalid expense amount: '+r.label+'.');continue;}groups[r.field]=(groups[r.field]||0)+r.cents;}
  for(const [c,v]of Object.entries(groups)){if((c==='D120'||c==='D290')&&v>0)issues.push(c+' must be zero or negative.');if(/^C1[0-5]0$/.test(c)&&v<0)issues.push(c+' interest expense must be zero or positive.');}
- if(['D080','D090','D120'].some(c=>groups[c]))issues.push('FV7 published D130 instructions exclude servicing compensation and personnel contra amounts. Verify the NMLS calculation for D080/D090/D120 before exporting this allocation.');
+ if(['D080','D090','D120'].some(c=>groups[c]))issues.push('The published NMLS D130 instructions exclude servicing compensation and personnel contra amounts. Verify the NMLS calculation for D080/D090/D120 before exporting this allocation.');
  if(groups.D260)warnings.push('D260 must also match Schedule O120 in NMLS.');if(groups.D270)warnings.push('D270 must also match Schedule O220 in NMLS.');
  const gross=options.gross,interest=options.interest===undefined?0:options.interest,reportedNet=options.reportedNet;
  if(!Number.isSafeInteger(gross))issues.push('Enter total gross income, before expenses.');if(!Number.isSafeInteger(interest))issues.push('Enter a valid interest income amount.');if(!Number.isSafeInteger(reportedNet))issues.push('Enter the P&L final net income or loss.');

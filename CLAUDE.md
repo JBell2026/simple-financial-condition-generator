@@ -1,6 +1,6 @@
 # Simple Financial Condition Generator — working brief
 
-Browser-local tool from Simple Licensing + Compliance that prepares the Financial Condition (FC) component of the NMLS Mortgage Call Report: import a financial statement, review Schedule A/B (balance sheet) and C/D (income and expenses), and export one combined FV7 FC XML. It is separate from the Simple MCR XML Generator.
+Browser-local tool from Simple Licensing + Compliance that prepares the Financial Condition (FC) component of the NMLS Mortgage Call Report: import a financial statement, review Schedule A/B (balance sheet) and C/D (income and expenses), and export one combined FC XML in the form version the reporting year calls for (FV6 for 2024 and 2025, FV7 from 2026). It is separate from the Simple MCR XML Generator.
 
 ## Hard rules
 
@@ -19,7 +19,7 @@ No build step. `dist/` is the deployed static site (`vercel.json` → `outputDir
 | Browser workflow | `dist/index.html`, `dist/app.mjs`, `dist/style.css` |
 | Balance sheet source isolation and mapping | `dist/balance-source.mjs`, `dist/engine.mjs`, `dist/calculated.mjs` |
 | Expenses, Schedule C/D, workbook | `dist/expenses.mjs`, `dist/schedule-d.mjs`, `dist/combined.mjs`, `dist/sfc-template.xlsx` |
-| FV7 rules and schema | `dist/fv7.mjs`, `dist/fc-schema.mjs`, `schemas/MCRBatchFileSchemaV7.xsd` |
+| NMLS rules and schemas | `dist/fv7.mjs`, `dist/fc-schema.mjs`, `schemas/MCRBatchFileSchemaV7.xsd`, `schemas/MCRUploadSchemaV6.xsd` (official NMLS files) |
 
 README.md is a historical changelog (it still opens under the old "Simple Balance Sheet Converter" name). Where it disagrees with code and tests, the code and tests win.
 
@@ -28,12 +28,14 @@ README.md is a historical changelog (it still opens under the old "Simple Balanc
 ```bash
 for test in tests.mjs *.test.mjs; do node "$test" || exit 1; done
 xmllint --noout --schema schemas/MCRBatchFileSchemaV7.xsd /tmp/combined-test.xml /tmp/schedule-d-test.xml
+xmllint --noout --schema schemas/MCRUploadSchemaV6.xsd /tmp/fc-v6-test.xml
 ```
 
 Serve `dist/` with any static server for browser checks (`python3 -m http.server -d dist 8080`).
 
 ## Product rules that are easy to break
 
+- **The reporting year picks the form version** (`formVersion` in `dist/engine.mjs`): 2024 and 2025 export Form Version 6 (`formVersion="v6"`), 2026 onward Form Version 7; earlier years are refused. The two official schemas have identical Financial Condition fields except Schedule O (17 fields in FV6, O010–O370; 22 in FV7, adding O380–O384), so everything else is shared. A note under Reporting year names the version, the definitions links follow it, and an FV6 file name carries `FV6`. `form-version.test.mjs` validates each export against its own schema. No FV6 file from this app has been uploaded to NMLS yet.
 - **Five steps.** The page is worked through a sticky step bar: 1 Client, 2 Balance sheet, 3 Profit and loss, 4 Checks and equity, 5 Enter in NMLS. Each card carries `data-step`; only the current step's cards show. Each step shows Done, Needs attention or Not started (`stepStates`). Browser tests must move to a step before using its controls.
 - **Run a new report** (`#newReport`, shown only on step 5 where Next would be): after a confirmation it loads a fresh page on step 1 with every figure cleared. Saved clients and client memory are kept.
 - **XML download is never silently locked.** Opening step 5 runs the combined review automatically. A line beside the download button always says why it is locked (review not run, items to fix, confirmation box not ticked) or that it is ready, and blocking items are shown as a list.
@@ -63,8 +65,8 @@ Serve `dist/` with any static server for browser checks (`python3 -m http.server
 - Expense confidence (High / Medium / Needs review / Reviewed) describes the suggested category only; source references stay attached.
 - Limits: 75 expenses overall, 25 per SFC workbook category. Legacy SFC-only workbooks must keep working alongside the newer Schedule D Lines / Setup / Review format.
 - Any change to financial inputs invalidates the combined review. Original-cent and whole-dollar differences block export. Calculated-only fields are never serialized.
-- Every exported XML includes `ScheduleOSection` with all 22 schema fields set to 0 (Jim's requirement). A nonzero D260 or D270, which NMLS ties to Schedule O, blocks export.
-- Only the FV7 expanded form (`type="E"`) is implemented. Standard is not.
+- Every exported XML includes `ScheduleOSection` with every field its form version's schema has (22 in FV7, 17 in FV6) set to 0 (Jim's requirement). A nonzero D260 or D270, which NMLS ties to Schedule O, blocks export.
+- Only `type="E"` is implemented, for FV6 and FV7 (the only type either schema accepts).
 - Supplementary balance sheet schedules (detail pages supporting a subtotal on the main statement) and repeated P&L presentations must not change totals.
 
 ## Brand
@@ -78,3 +80,4 @@ Simple Licensing + Compliance · "Keep it Simple." · getsimple.co. Deep Ink Nav
 3. Cost of revenue: the include control is off by default. Confirm whether it should default on.
 4. Standard (non-expanded) FC form: confirm whether it is still required.
 5. After the first successful NMLS upload (2026-11-23): confirm that the amounts, the Schedule O zeros and the equity rollforward appear correctly in NMLS and note any completeness check warnings.
+6. Form Version 6 (2024 and 2025): after Jim's first FV6 upload, confirm NMLS accepts it and shows the amounts, the 17 Schedule O zeros and the rollforward.

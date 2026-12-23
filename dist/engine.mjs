@@ -57,15 +57,21 @@ export function selectTotalAmountLine(line){
 }
 export function reportingDate(year,period){
  const ends={MCRQ1:'03-31',MCRQ2:'06-30',MCRQ3:'09-30',MCRQ4:'12-31',MCRANNUAL:'12-31'};
- return /^\d{4}$/.test(String(year))&&Number(year)>=2026&&ends[period]?String(year)+'-'+ends[period]:'';
+ return /^\d{4}$/.test(String(year))&&formVersion(year)&&ends[period]?String(year)+'-'+ends[period]:'';
 }
 export const scheduleOFields=Object.keys(fcSchema.ScheduleOSection);
+// NMLS form version by reporting year: Form Version 6 covers 2024 and 2025 periods,
+// Form Version 7 covers 2026 onward. Earlier years (Form Version 5) are not produced.
+export const formVersion=year=>{const y=Number(String(year).slice(0,4));return y>=2026&&y<=9999?7:y>=2024?6:0;};
+// The Financial Condition fields are the same in both versions except Schedule O, where
+// Form Version 7 added O380 through O384.
+export const scheduleOFieldsFor=version=>version===6?scheduleOFields.filter(tag=>!/^O38[0-4]_/.test(tag)):scheduleOFields;
 export function exportXml(result,meta){
  const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(meta.date||'');
  if(!match)throw Error('Enter the balance sheet reporting date.');
  const year=Number(match[1]),month=Number(match[2]);
  const period=meta.period;
- if(year<2026||year>9999)throw Error('FV7 export supports reporting years 2026 and later.');
+ const version=formVersion(year);if(!version)throw Error('Reporting years 2024 and later are supported (Form Version 6 for 2024 and 2025, Form Version 7 from 2026).');
  if(!/^MCRQ[1-4]$|^MCRANNUAL$/.test(period))throw Error('Select the reporting period.');
  const ends={MCRQ1:'03-31',MCRQ2:'06-30',MCRQ3:'09-30',MCRQ4:'12-31',MCRANNUAL:'12-31'};
  if(meta.date.slice(5)!==ends[period])throw Error('The balance sheet date must match the selected reporting period end.');
@@ -89,10 +95,10 @@ export function exportXml(result,meta){
  // Schedule O (loan loss reserves and related activity) is always reported, with every
  // field the schema accepts set to zero, so NMLS shows it as completed rather than blank.
  if(result.groups.D260||result.groups.D270)throw Error('Schedule O is reported with all zeros, but '+(result.groups.D260?'D260':'D270')+' has an amount that NMLS requires to match Schedule O. Remove that amount or complete Schedule O in NMLS.');
- sections.ScheduleOSection=scheduleOFields.map(tag=>`      <${tag}>0</${tag}>`);
+ sections.ScheduleOSection=scheduleOFieldsFor(version).map(tag=>`      <${tag}>0</${tag}>`);
  if(String(meta.otherAssetsExplanation||'').trim()){const text=String(meta.otherAssetsExplanation).trim().replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&apos;'}[c]));sections.ScheduleASection.push('      <A230J_1>'+text+'</A230J_1>');}
  const body=Object.entries(sections).filter(([,rows])=>rows.length).map(([name,rows])=>`    <${name}>\n${rows.join('\n')}\n    </${name}>`).join('\n');
- return `<?xml version="1.0" encoding="utf-8"?>\n<Mcr formVersion="v7" type="E" year="${year}" periodType="${period}">\n  <Fc>\n${body}\n  </Fc>\n</Mcr>\n`;
+ return `<?xml version="1.0" encoding="utf-8"?>\n<Mcr formVersion="v${version}" type="E" year="${year}" periodType="${period}">\n  <Fc>\n${body}\n  </Fc>\n</Mcr>\n`;
 }
 export function exportCsvText(result,meta){
  const quote=value=>'"'+String(value??'').replace(/"/g,'""')+'"';

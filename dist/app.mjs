@@ -1,11 +1,11 @@
 import {calculatedReview,calculations,filingCompare,orderedReview} from './calculated.mjs';
 import {balanceSheetSource,isBalanceSheetName,pageChecks,chosenPages,onlyPages,pagePhrase} from './balance-source.mjs';
-import {guide,sourceLink,definitionWarnings,definitionIssues,requiresOtherAssetsExplanation} from './fv7.mjs';
+import {guide,sourceLink,definitionsUrl,definitionsUrlV6,definitionWarnings,definitionIssues,requiresOtherAssetsExplanation} from './fv7.mjs';
 import {mountCombined} from './combined.mjs';
 import {mountAllocator} from './expenses.mjs';
 import {dReviewRows,dFieldMap} from './schedule-d.mjs';
 import {recall,rememberAccount,forget,savedCount,memoryKey} from './client-memory.mjs';
-import {fields,equityFields,suggestEquity,amount as exactAmount,rounded,parseLines,reconcile,reportingDate,needsOcr,amountColumns,selectAmountsByPage,tidyLabel,plural,wholeCents,usd} from './engine.mjs';
+import {fields,equityFields,suggestEquity,amount as exactAmount,rounded,parseLines,reconcile,reportingDate,formVersion,scheduleOFieldsFor,needsOcr,amountColumns,selectAmountsByPage,tidyLabel,plural,wholeCents,usd} from './engine.mjs';
 // Amounts typed or read in this section are whole dollars.
 const amount=value=>wholeCents(exactAmount(value));
 import * as pdfjs from './vendor/pdf.mjs';
@@ -215,7 +215,15 @@ $('file').onchange=async()=>{
  finally{setBusy(false);showImportChoices();}
 };
 table();
-function updateReportingDate(){$('date').value=reportingDate($('reportYear').value,$('xmlPeriod').value);resetReview();}
+// The reporting year decides the NMLS form version: 2024 and 2025 are filed on Form
+// Version 6, 2026 onward on Form Version 7. The note, the definitions links and the
+// Schedule O lines follow it.
+function renderGuidance(version){$('expenseGuidance').innerHTML='<ul>'+['C210','C220','C230','C240','C770','D010','D020','D030','D040','D050','D060','D110','D150','D160','D200','D210','D220','D230','D280','C150','D310','D510'].map(c=>'<li><a target="_blank" rel="noopener" href="'+sourceLink(c,version)+'">'+c+'</a> — '+escape(guide(c))+'</li>').join('')+'</ul>';}
+function showFormVersion(){const year=$('reportYear').value,version=formVersion(year);
+ $('formVersionNote').textContent=version?'Form Version '+version+(version===6?' (2024 and 2025 periods).':' (2026 periods onward).'):/^\d{4}$/.test(year)?'Years before 2024 are not supported.':'';
+ $('formVersionNote').classList.toggle('warn',!version&&/^\d{4}$/.test(year));
+ const link=$('definitionsLink');link.href=version===6?definitionsUrlV6:definitionsUrl;link.textContent='NMLS FV'+(version||7)+' field definitions';renderGuidance(version||7);}
+function updateReportingDate(){$('date').value=reportingDate($('reportYear').value,$('xmlPeriod').value);showFormVersion();resetReview();}
 $('xmlPeriod').addEventListener('change',updateReportingDate);
 $('reportYear').addEventListener('input',updateReportingDate);
 updateReportingDate();
@@ -280,7 +288,6 @@ $('otherAssetsExplanation').addEventListener('input',()=>{explanationEdited=true
 $('otherAssetsReset').onclick=()=>{explanationEdited=false;resetReview();checks();};
 mountCombined(()=>({rollforward:(renderRollforward(),{begin:lastRollforward.begin,net:lastRollforward.net,adjust:lastRollforward.adjust}),otherAssetsExplanation:$('otherAssetsExplanation').value.trim(),company:$('company').value.trim(),nmls:$('nmls').value.trim(),date:$('date').value,period:$('xmlPeriod').value}),()=>{const result=checks();if(!result.count)throw Error('Review and include the balance sheet accounts in the Schedules A & B review first.');return {...result,meta:{company:$('company').value.trim(),nmls:$('nmls').value.trim(),date:$('date').value}};},()=>allocator.getReport());
 
-$('expenseGuidance').innerHTML='<ul>'+['C210','C220','C230','C240','C770','D010','D020','D030','D040','D050','D060','D110','D150','D160','D200','D210','D220','D230','D280','C150','D310','D510'].map(c=>'<li><a target="_blank" rel="noopener" href="'+sourceLink(c)+'">'+c+'</a> — '+escape(guide(c))+'</li>').join('')+'</ul>';
 renderRollforward();
 renderRoundingChecks();
 showMemoryCount();
@@ -341,7 +348,7 @@ function renderSheet(){
   const detail=dReviewRows(report),interest=detail.filter(x=>/^C1/.test(x.code)),expense=detail.filter(x=>/^D/.test(x.code));
   if(interest.length)body+=head('Schedule C — Interest expense')+interest.map(x=>row(x.code,escape(x.label),x.cents,x.deps?'calc':'enter')).join('');
   if(expense.length)body+=head('Schedule D — Non-interest expenses and net income')+expense.map(x=>row(x.code,escape(x.label),hasGross||!['D510','D530','D550','D600'].includes(x.code)?x.cents:null,x.deps||x.code==='D310'||x.code==='D510'?'calc':'enter')).join('');}
- if(body)body+=head('Schedule O')+row('O010–O384','All 22 Schedule O lines','$0','enter');
+ if(body){const o=scheduleOFieldsFor(formVersion($('reportYear').value)||7);body+=head('Schedule O')+row(o[0].replace('_1','')+'–'+o.at(-1).replace('_1',''),'All '+o.length+' Schedule O lines','$0','enter');}
  $('nmlsSheet').innerHTML=body?'<div class="sheet-heading"><strong>'+escape(meta.company||'Company not entered')+'</strong>'+(meta.nmls?' · NMLS ID '+escape(meta.nmls):'')+'<br>'+escape([meta.period&&meta.period!=='Select reporting period'?meta.period:'',$('reportYear').value,meta.date?'as of '+meta.date:'',meta.entity&&!/^Choose/.test(meta.entity)?meta.entity:''].filter(Boolean).join(' · '))+'</div><div class="table-wrap reconcile breakdown sheet-table"><table><thead><tr><th>NMLS line</th><th>Description</th><th>Amount</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>Upload a balance sheet and a P&amp;L in the earlier steps and the lines to enter will be listed here.</p>';
 }
 $('printSheet').onclick=()=>{renderSheet();document.body.classList.add('print-sheet');window.print();setTimeout(()=>document.body.classList.remove('print-sheet'),500);};
