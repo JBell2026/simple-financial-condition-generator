@@ -242,3 +242,4 @@ main[data-current] section[hidden]{display:none!important}
 .download-hint.locked{color:#985448}.download-hint.ready{color:#20354D}
 #combinedStatus ul{margin:6px 0 0 18px;padding:0}
 #formVersionNote{display:block;font-size:12px;font-weight:400;color:#42505A;margin:-6px 0 10px}#formVersionNote.warn{color:#985448;font-weight:600}
+#addClient{margin:0}
