@@ -13,8 +13,17 @@ assert(v6.includes('<Mcr formVersion="v6" type="E" year="2025" periodType="MCRAN
 const oTags=xml=>[...xml.match(/<ScheduleOSection>([\s\S]*?)<\/ScheduleOSection>/)[1].matchAll(/<(O\d{3})_1>0<\/\1_1>/g)].map(m=>m[1]);
 assert.equal(oTags(v6).length,17);assert.equal(oTags(v6).at(-1),'O370');assert(!/O38\d/.test(v6));assert.equal(oTags(v7).length,22);assert.equal(oTags(v7).at(-1),'O384');
 assert.equal(scheduleOFieldsFor(6).length,17);assert.equal(scheduleOFieldsFor(7).length,22);
-// Apart from the root attributes and Schedule O, the two versions carry identical content.
-const strip=xml=>xml.replace(/formVersion="v\d" type="E" year="\d+" periodType="\w+"/,'').replace(/<ScheduleOSection>[\s\S]*?<\/ScheduleOSection>/,'');assert.equal(strip(v6),strip(v7));
+// Form Version 6 sends every amount field in Schedules A to D, with 0 where there is no
+// value; Form Version 7 sends only the fields that carry an amount.
+const {fcSchema}=await import('./dist/fc-schema.mjs');
+const tagsIn=(xml,name)=>[...xml.match(new RegExp('<'+name+'>([\\s\\S]*?)</'+name+'>'))[1].matchAll(/<([A-Z0-9_]+)>([^<]*)</g)].map(m=>[m[1],m[2]]);
+for(const name of ['ScheduleASection','ScheduleBSection','ScheduleCSection','ScheduleDSection']){
+ const got=tagsIn(v6,name),want=Object.entries(fcSchema[name]).filter(([tag,type])=>type!=='ExplanatoryText'||tag==='A230J_1').map(([tag])=>tag);
+ assert.deepEqual(got.map(g=>g[0]),want,name+': every amount field, once, in schema order');
+ // The values that were entered are the same as in the Form Version 7 file; the rest are 0.
+ const entered=new Map(tagsIn(v7,name));for(const [tag,value] of got)assert.equal(value,entered.get(tag)??'0',tag);
+}
+assert.equal(tagsIn(v7,'ScheduleDSection').length,2);assert(!v6.includes('FCNOTE_1'));
 for(const tag of ['B350A_1','B350B_1','B350N_1','A230J_1','C210_1','D020_1'])assert(v6.includes('<'+tag+'>'),tag);
 assert.throws(()=>exportXml(result,{...meta,date:'2023-12-31',period:'MCRANNUAL'}),/2024 and later/);
 assert.equal(sourceLink('D010',6),definitionsUrlV6);assert.match(sourceLink('D010'),/FV7Definitions\.pdf#page=36$/);
