@@ -351,6 +351,6 @@ function renderSheet(){
  if(body){const o=scheduleOFieldsFor(formVersion($('reportYear').value)||7);body+=head('Schedule O')+row(o[0].replace('_1','')+'–'+o.at(-1).replace('_1',''),'All '+o.length+' Schedule O lines','$0','enter');}
  $('nmlsSheet').innerHTML=body?'<div class="sheet-heading"><strong>'+escape(meta.company||'Company not entered')+'</strong>'+(meta.nmls?' · NMLS ID '+escape(meta.nmls):'')+'<br>'+escape([meta.period&&meta.period!=='Select reporting period'?meta.period:'',$('reportYear').value,meta.date?'as of '+meta.date:'',meta.entity&&!/^Choose/.test(meta.entity)?meta.entity:''].filter(Boolean).join(' · '))+'</div><div class="table-wrap reconcile breakdown sheet-table"><table><thead><tr><th>NMLS line</th><th>Description</th><th>Amount</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>':'<p>Upload a balance sheet and a P&amp;L in the earlier steps and the lines to enter will be listed here.</p>';
 }
-$('printSheet').onclick=()=>{renderSheet();document.body.classList.add('print-sheet');window.print();setTimeout(()=>document.body.classList.remove('print-sheet'),500);};
+$('printSheet').onclick=()=>{renderSheet();$('sheetFold').open=true;document.body.classList.add('print-sheet');window.print();setTimeout(()=>document.body.classList.remove('print-sheet'),500);};
 renderSteps();
 

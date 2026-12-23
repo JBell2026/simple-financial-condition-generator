@@ -243,3 +243,5 @@ main[data-current] section[hidden]{display:none!important}
 #combinedStatus ul{margin:6px 0 0 18px;padding:0}
 #formVersionNote{display:block;font-size:12px;font-weight:400;color:#42505A;margin:-6px 0 10px}#formVersionNote.warn{color:#985448;font-weight:600}
 #addClient{margin:0}
+details.fold{border-top:0;margin-top:14px;padding-top:0}details.fold>summary{font:700 17px Spartan,sans-serif;padding:12px 14px;background:#F7F4EC;border:1px solid #D8D0C5;border-radius:8px}details.fold[open]>summary{margin-bottom:12px}#categoryBox .payroll-split{margin-top:14px}
+@media print{body.print-sheet #sheetFold>summary{display:none}}
