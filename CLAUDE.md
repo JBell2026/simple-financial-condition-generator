@@ -1,6 +1,6 @@
-# Simple Financial Condition Generator — working brief
+# SFC Generator — working brief
 
-Browser-local tool from Simple Licensing + Compliance that prepares the Financial Condition (FC) component of the NMLS Mortgage Call Report: import a financial statement, review Schedule A/B (balance sheet) and C/D (income and expenses), and export one combined FC XML in the form version the reporting year calls for (FV6 for 2024 and 2025, FV7 from 2026). It is separate from the Simple MCR XML Generator.
+Shown to users as "SFC Generator" (renamed 2026-12-28; the repository, Vercel project and web address keep the older "simple-financial-condition-generator" name). Browser-local tool from Simple Licensing + Compliance that prepares the Financial Condition (FC) component of the NMLS Mortgage Call Report: import a financial statement, review Schedule A/B (balance sheet) and C/D (income and expenses), and export one combined FC XML in the form version the reporting year calls for (FV6 for 2024 and 2025, FV7 from 2026). It is separate from the Simple MCR XML Generator.
 
 ## Hard rules
 
