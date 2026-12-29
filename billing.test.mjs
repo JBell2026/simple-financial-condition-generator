@@ -16,6 +16,9 @@ function mockApi({clients=[client],rows=[]}={}){
 await test('fees and descriptions',()=>{
  const annual=sfcBilling({type:'broker',year:2025,period:'MCRANNUAL'});assert.equal(annual.total,250);assert.equal(annual.billingPeriod,'2025 Annual');assert.equal(annual.description,'2025 Annual Broker SFC - $250\nTotal: $250');assert.deepEqual(mcrPeriodsFor(annual),['2025 Q4','2026 Q1']);
  const quarter=sfcBilling({type:'lender',year:'2026',period:'MCRQ3'});assert.equal(quarter.total,150);assert.equal(quarter.billingPeriod,'2026 Q3');assert.equal(quarter.description,'3Q 2026 Quarterly Lender SFC - $150\nTotal: $150');assert.deepEqual(mcrPeriodsFor(quarter),['2026 Q3']);
+ // The wording follows the period, whatever the client type: a quarterly SFC is never called annual.
+ const brokerQuarter=sfcBilling({type:'broker',year:2026,period:'MCRQ3'});assert.equal(brokerQuarter.description,'3Q 2026 Quarterly Broker SFC - $250\nTotal: $250');assert.equal(brokerQuarter.billingPeriod,'2026 Q3');assert.deepEqual(mcrPeriodsFor(brokerQuarter),['2026 Q3']);
+ const lenderAnnual=sfcBilling({type:'lender',year:2025,period:'MCRANNUAL'});assert.equal(lenderAnnual.description,'2025 Annual Lender SFC - $150\nTotal: $150');assert.equal(lenderAnnual.billingPeriod,'2025 Annual');
  assert.throws(()=>sfcBilling({type:'',year:2026,period:'MCRQ1'}),/broker or a lender/);assert.throws(()=>sfcBilling({type:'broker',year:2023,period:'MCRQ1'}),/year/);assert.throws(()=>sfcBilling({type:'broker',year:2026,period:''}),/period/);
 });
 await test('server recalculates the fee and rejects bad input',()=>{
