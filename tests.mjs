@@ -34,3 +34,19 @@ assert(xml.includes('<A010_1>1000</A010_1>'));
 assert(!xml.includes('ScheduleCSection'));
 assert.throws(()=>exportXml(r,{date:'2026-09-30',period:'MCRQ2'}));
 assert.throws(()=>exportXml({...r,roundingDifference:1},{date:'2026-09-30',period:'MCRQ3'}));
+// A printed subtotal that differs from the NMLS line only because of a classification
+// choice is a note; a line that was not read is still a blocking difference.
+{const lines=['Balance Sheet','Assets','Checking $50,000.00','Fixed Assets','Vehicle $15,000.00','Accumulated amortization $-1,000.00','Accumulated depreciation $-14,000.00','Office Equipment $2,500.00','Start Up Costs $8,000.00','Total Fixed Assets $10,500.00','Total Assets $60,500.00','Liabilities','Current Liabilities','Accounts payable $5,000.00','Total Current Liabilities $5,000.00','Total Liabilities $5,000.00','Equity','Retained earnings $55,500.00','Total Equity $55,500.00','Total Liabilities and Equity $60,500.00'];
+ const p=parseLines(lines,{entity:'llc'}),r=reconcile(p.rows,p.controls),code=l=>p.rows.find(x=>x.label===l).code;
+ assert.equal(code('Start Up Costs'),'A230H');assert.equal(code('Accumulated amortization'),'A230H');assert.equal(code('Vehicle'),'A180');
+ assert.equal(p.rows.filter(x=>x.sourceGroup==='fixedAssets').length,5);
+ assert.deepEqual(r.issues,[]);assert.equal(r.groups.A180,350000);assert.equal(r.groups.A230H,700000);
+ assert.equal(r.warnings.length,1);assert.match(r.warnings[0],/lists Accumulated amortization and Start Up Costs under fixed assets \(\$7,000\), and they are assigned to A230H\..*\$3,500 against the statement’s \$10,500\. Every line was read/);
+ // Moving both accounts back to fixed assets clears the note.
+ for(const x of p.rows)if(x.code==='A230H')x.code='A180';const back=reconcile(p.rows,p.controls);assert.deepEqual(back.issues,[]);assert.deepEqual(back.warnings,[]);assert.equal(back.groups.A180,1050000);
+ // A fixed asset line the statement's total includes but that was left out is still an error.
+ const short=parseLines(lines,{entity:'llc'});short.rows.find(x=>x.label==='Office Equipment').include=false;assert(reconcile(short.rows,short.controls).issues.some(m=>/Source net fixed assets differs by -\$9,500/.test(m)));
+ // Current liabilities: an account the statement lists there but that sits on a long-term line.
+ const cl=parseLines(['Balance Sheet','Assets','Checking $10,000.00','Total Assets $10,000.00','Liabilities','Current Liabilities','Accounts payable $3,000.00','Owner loan $12.00','Total Current Liabilities $3,012.00','Total Liabilities $3,012.00','Equity','Retained earnings $6,988.00','Total Equity $6,988.00','Total Liabilities and Equity $10,000.00'],{entity:'llc'});
+ cl.rows.find(x=>x.label==='Owner loan').code='B140';const cr=reconcile(cl.rows,cl.controls);assert.deepEqual(cr.issues,[]);assert.match(cr.warnings.join(' '),/lists Owner loan under current liabilities \(\$12\), and it is assigned to B140\./);}
+console.log('Classification differences from a statement subtotal are notes, not blocks.');

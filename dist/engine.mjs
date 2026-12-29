@@ -221,7 +221,7 @@ function currentAssetBreakdown(supplements, expected){
 // Statement headings such as "As of September 30, 2026" contain numbers but are not amounts.
 export const looksLikeDate=text=>/\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\bpage\s+\d+\s+of\s+\d+|\b(?:19|20)\d{2}\s*$/i.test(String(text));
 export function parseLines(lines,{supplements=[],entity=''}={}){
- let section='',active=true,cashCode='',otherAssets=false,group='',fixedStart=0;const unread=[];const rows=[],controls={},notes=[];let skipped=0;
+ let section='',active=true,cashCode='',otherAssets=false,group='',fixedStart=0,fixedHead=-1,currentHead=-1;const unread=[];const rows=[],controls={},notes=[];let skipped=0;
  for(let i=0;i<lines.length;i++){
   let {text,source}=typeof lines[i]==='string'?{text:lines[i],source:'Line '+(i+1)}:lines[i];
   text=text.trim(); if(!text)continue;
@@ -233,6 +233,10 @@ export function parseLines(lines,{supplements=[],entity=''}={}){
   if(!matches.length){
    cashCode=section==='Assets'&&/^(?:restricted |unrestricted )?cash\s*(?:and|&)\s*(?:cash\s+)?equivalents(?:,?\s*(?:unrestricted|restricted))?$/i.test(text)?(/restricted/i.test(text)&&!/unrestricted/i.test(text)?'A020':'A010'):'';
    otherAssets=section==='Assets'&&/^other assets$/i.test(heading);group=heading;
+   // Where the statement's own fixed assets and current liabilities groups begin, so each
+   // account can be tagged with the group the statement lists it under.
+   if(/^(?:net\s+)?(?:fixed assets|property(?:,\s*plant,?)?\s*(?:and|&)\s*equipment)(?:,?\s*net)?$/i.test(heading))fixedHead=rows.length;
+   if(/^current liabilities$/i.test(heading))currentHead=rows.length;
    if(/^(total\s+)?assets$/i.test(heading))section='Assets';
    else if(/^(current |long.term |other current )?liabilities(?: (?:and|&) equity)?$/i.test(heading))section='Liabilities';
    else if(/^(?:(?:members?|owners?|stockholders?|shareholders?|partners?)[’'s\s]*)?(?:equity|capital)$|^(?:net assets\s+)?represented by$|^capital (?:and|&) reserves$|^net assets$/i.test(heading))section='Equity';
@@ -249,7 +253,7 @@ export function parseLines(lines,{supplements=[],entity=''}={}){
   if(total){
    if(/^total assets$/i.test(label))controls.assets=cents;
    if(/^total liabilities$/i.test(label))controls.liabilities=cents;
-   if(/^total current liabilities$/i.test(label))controls.currentLiabilities=cents;
+   if(/^total current liabilities$/i.test(label)){controls.currentLiabilities=cents;if(currentHead>=0)for(const r of rows.slice(currentHead))if(r.include)r.sourceGroup='currentLiabilities';currentHead=-1;}
    if(/^total (?:(?:members?|owners?|stockholders?|shareholders?)[’'s\s]*)?equity$/i.test(label))controls.equity=cents;
    // "Net assets" is assets less liabilities, which is the equity total. A bare "Total"
    // closing the equity section is the same control.
@@ -265,7 +269,7 @@ export function parseLines(lines,{supplements=[],entity=''}={}){
   const fixedDetail=fixedLine?rows.slice(fixedStart).filter(r=>r.code==='A180'&&r.include):[];
   if(fixedLine&&fixedDetail.length){for(const r of fixedDetail)r.fixedDetail=true;controls.fixedAssets=(controls.fixedAssets||0)+cents;}
   const fixedTotal=fixedLine&&!fixedDetail.length;
-  if(fixedLine)fixedStart=rows.length;
+  if(fixedLine){if(fixedHead>=0&&fixedDetail.length)for(const r of rows.slice(fixedHead))if(r.include)r.sourceGroup='fixedAssets';fixedHead=-1;fixedStart=rows.length;}
   const contraOtherAsset=otherAssets&&/^accumulated amorti[sz]ation$/i.test(label);
   let code=fixedTotal?'A180':total?'':contraOtherAsset?'A230H':cashCode||(section==='Equity'&&entity?suggestEquity(label,entity):suggest(label,section)),basis=code?'account name':'';
   if(!total&&!code){code=suggestFromHeading(group,section);if(code)basis='group heading “'+tidyLabel(group)+'”';}
@@ -298,12 +302,29 @@ export function reconcile(rows,controls={}){
   if(!r.code||!fields[r.code]||fields[r.code][1]!==r.section)issues.push('Review the NMLS classification: '+r.label+'.');
   else groups[r.code]=(groups[r.code]||0)+r.cents;
  }
+ // A printed subtotal that differs from the NMLS lines is a reading problem only when the
+ // statement's own lines under that heading do not add up to it. When they do, every line
+ // was read and the difference is a classification choice (for example start-up costs the
+ // statement lists under fixed assets but NMLS reports as other assets): a note, not a block.
+ const sum=list=>list.reduce((t,r)=>t+r.cents,0),names=list=>{const n=list.map(r=>r.label);return n.length>1?n.slice(0,-1).join(', ')+' and '+n.at(-1):n[0];};
+ const groupCheck=(group,control,actual,inGroup,what,lines,text)=>{
+  if(actual===control)return;
+  const members=selected.filter(r=>r.sourceGroup===group&&Number.isSafeInteger(r.cents)),moved=members.filter(r=>!inGroup(r)),joined=group==='currentLiabilities'?selected.filter(r=>r.sourceGroup!==group&&inGroup(r)&&Number.isSafeInteger(r.cents)):[];
+  const complete=members.length>0&&Math.abs(sum(members)-control)<=50*members.length;
+  // An account with no NMLS line yet is already reported as needing one; no second message.
+  if(complete&&!joined.length&&moved.length&&moved.every(r=>!r.code))return;
+  if(!complete||!(moved.length||joined.length)){sourceDiff(text,actual-control);return;}
+  const parts=[];
+  if(moved.length)parts.push('The statement lists '+names(moved)+' under '+what+' ('+usd(sum(moved))+'), and '+(moved.length>1?'they are':'it is')+' assigned to '+[...new Set(moved.map(r=>r.code||'no NMLS line yet'))].join(' and ')+'.');
+  if(joined.length)parts.push(names(joined)+' ('+usd(sum(joined))+') '+(joined.length>1?'are':'is')+' on '+lines+' but listed elsewhere on the statement.');
+  warnings.push(parts.join(' ')+' So the NMLS '+what+' total is '+usd(actual)+' against the statement’s '+usd(control)+'. Every line was read and nothing is missing; change the NMLS line only if the classification is wrong.');
+ };
  if(controls.currentLiabilities!==undefined){
   const currentCodes=['B009','B010','B080','B090','B100','B120'];
   const actual=currentCodes.reduce((sum,code)=>sum+(groups[code]||0),0);
-  if(actual!==controls.currentLiabilities)sourceDiff('Source current liabilities subtotal differs',actual-controls.currentLiabilities);
+  groupCheck('currentLiabilities',controls.currentLiabilities,actual,r=>currentCodes.includes(r.code),'current liabilities','a current-liability line','Source current liabilities subtotal differs');
  }
- if(controls.fixedAssets!==undefined){const detail=selected.filter(r=>r.fixedDetail&&Number.isSafeInteger(r.cents)).reduce((t,r)=>t+r.cents,0);if(detail!==controls.fixedAssets)sourceDiff('Source net fixed assets differs',detail-controls.fixedAssets);}
+ if(controls.fixedAssets!==undefined){const tagged=selected.some(r=>r.sourceGroup==='fixedAssets'),detail=sum(selected.filter(r=>(tagged?r.sourceGroup==='fixedAssets'&&r.code==='A180':r.fixedDetail)&&Number.isSafeInteger(r.cents)));groupCheck('fixedAssets',controls.fixedAssets,detail,r=>r.code==='A180','fixed assets','A180','Source net fixed assets differs');}
  for(const c of ['A010','A020'])if(controls[c]!==undefined&&(groups[c]||0)!==controls[c])sourceDiff('Source '+c+' cash subtotal differs',(groups[c]||0)-controls[c]);
  const difference=totals.Assets-totals.Liabilities-totals.Equity;
  if(difference!==0)issues.push('Balance sheet difference: '+usd(difference)+'.');
