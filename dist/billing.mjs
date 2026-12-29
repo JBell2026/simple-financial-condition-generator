@@ -19,4 +19,7 @@ export function sfcBilling({type,year,period}={}){
 // The MCR reporting periods whose invoice could already carry this SFC: the same quarter,
 // or for an annual SFC the fourth quarter of that year and the first quarter of the next,
 // which is when the annual report is prepared.
+// A fourth-quarter SFC and that year's annual SFC are the same piece of work filed two
+// ways, so an SFC row under one blocks a second row under the other.
+export const sameWorkPeriodsFor=billing=>billing.period==='MCRANNUAL'?[billing.year+' Q4']:billing.period==='MCRQ4'?[billing.year+' Annual']:[];
 export const mcrPeriodsFor=billing=>billing.period==='MCRANNUAL'?[billing.year+' Q4',(billing.year+1)+' Q1']:[billing.billingPeriod];

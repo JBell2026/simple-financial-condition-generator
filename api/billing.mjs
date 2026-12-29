@@ -3,7 +3,7 @@
 // is already on the client's MCR invoice for the period is never billed again.
 // Server-only. The Airtable token lives in Vercel and is never sent to the browser.
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
-import {sfcBilling,mcrPeriodsFor} from '../dist/billing.mjs';
+import {sfcBilling,mcrPeriodsFor,sameWorkPeriodsFor} from '../dist/billing.mjs';
 
 export const BASE='appwx8JuBgG94xfyS';
 export const TABLE='tblL6KNA7CMYeRy4R';
@@ -29,7 +29,7 @@ export function normalizePayload(input){
  if(!company||company.length>200||!/^[1-9]\d{0,9}$/.test(nmls))fail('INVALID_CLIENT','Enter a company name and valid NMLS ID.',400);
  let billing;
  try{billing=sfcBilling({type:input.type,year:input.year,period:input.period})}catch(e){fail('INVALID_BILLING',e.message,400)}
- return {company,nmls,type:billing.type,year:billing.year,reportingPeriod:billing.period,period:billing.billingPeriod,mcrPeriods:mcrPeriodsFor(billing),total:billing.total,description:billing.description};
+ return {company,nmls,type:billing.type,year:billing.year,reportingPeriod:billing.period,period:billing.billingPeriod,mcrPeriods:mcrPeriodsFor(billing),sameWorkPeriods:sameWorkPeriodsFor(billing),total:billing.total,description:billing.description};
 }
 
 export function airtableClient(token,fetcher=fetch){
@@ -80,14 +80,18 @@ export async function resolveTarget(api,p){
  if(clients.length>1)fail('CLIENT_MATCH','More than one SLC client matches. Resolve the duplicate client records in Airtable.');
  const client=clients[0]||{id:null,fields:{[C.name]:p.company,[C.nmls]:p.nmls}};
  const key=(client.id||'NMLS:'+p.nmls)+'|SFC|'+p.period;
- const periods=[...new Set([p.period,...p.mcrPeriods])];
+ const periods=[...new Set([p.period,...p.mcrPeriods,...p.sameWorkPeriods])];
  const records=await api.list(TABLE,ROW_FIELDS,'OR('+[...periods.map(period=>'{'+F.period+'}='+literal(period)),'{'+F.key+'}='+literal(key)].join(',')+')');
  const names=new Set([norm(p.company),norm(client.fields[C.name])]);
  const mine=r=>{const links=r.fields[F.client]||[];return (client.id&&links.includes(client.id))||(!links.length&&names.has(norm(r.fields[F.company])));};
  // An SFC the MCR worksheet already put on this client's MCR invoice is left exactly as it
  // is: nothing is created or changed, whether or not that invoice has gone out.
  const onMcr=records.find(r=>mine(r)&&r.fields[F.service]!=='SFC'&&r.fields[F.key]!==key&&p.mcrPeriods.includes(r.fields[F.period])&&/\bSFC\b/i.test(String(r.fields[F.detail]||'')));
- if(onMcr){const line=String(onMcr.fields[F.detail]).split(/\r?\n/).find(l=>/\bSFC\b/i.test(l))?.trim().slice(0,120)||'SFC';fail('ON_MCR_INVOICE','The '+onMcr.fields[F.period]+' MCR invoice for this client already includes the SFC (“'+line+'”). Nothing was sent, and that invoice was not changed.');}
+ if(onMcr){const line=String(onMcr.fields[F.detail]).split(/\r?\n/).find(l=>/\bSFC\b/i.test(l))?.trim().slice(0,120)||'SFC';fail('ON_MCR_INVOICE','The '+onMcr.fields[F.period]+' invoice row for this client already includes the SFC (“'+line+'”). Nothing was sent, and that row was not changed.');}
+ // The same SFC already has its own row under the other name for the period (a fourth
+ // quarter against that year's annual): one piece of work, one invoice.
+ const twin=records.find(r=>mine(r)&&r.fields[F.key]!==key&&p.sameWorkPeriods.includes(r.fields[F.period])&&(r.fields[F.service]==='SFC'||/\bSFC\b/i.test(String(r.fields[F.detail]||''))));
+ if(twin)fail('SFC_ALREADY_BILLED','This client already has an SFC row under “'+twin.fields[F.period]+'”, which covers the same work as “'+p.period+'”. Nothing was sent. Update that row in Airtable if the details need to change.');
  const matches=records.filter(r=>r.fields[F.key]===key||(mine(r)&&r.fields[F.period]===p.period&&r.fields[F.service]==='SFC'));
  if(matches.length>1)fail('DUPLICATE_RECORDS','Multiple SFC rows match this client and period. Resolve them in Airtable before sending.');
  const record=matches[0]||null,f=record?.fields||{};

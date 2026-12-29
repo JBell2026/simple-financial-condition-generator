@@ -34,7 +34,7 @@ await test('no existing row: creates an SFC row and never an MCR row',async()=>{
 await test('SFC already on the MCR invoice: nothing is sent and the MCR row is untouched',async()=>{
  for(const [period,detail,invoiced] of [['2025 Q4','4Q 2025 Full Activity - MI - $250\nAnnual Broker SFC - $250\nTotal: $500',false],['2026 Q1','1Q 2026 Minimal Activity - MI - $50\nAnnual Broker SFC - $250\nTotal: $300',true]]){
   const mcr={id:'recMcrRow0000001',fields:{[F.client]:[client.id],[F.period]:period,[F.service]:'MCR',[F.detail]:detail,[F.total]:500,...(invoiced?{[F.invoice]:'INV-1'}:{})}};
-  const api=mockApi({rows:[mcr]});await assert.rejects(resolveTarget(api,normalizePayload(input())),e=>e.code==='ON_MCR_INVOICE'&&e.message.includes(period+' MCR invoice')&&e.message.includes('Annual Broker SFC - $250')&&/Nothing was sent/.test(e.message));assert.equal(api.writes.length,0);
+  const api=mockApi({rows:[mcr]});await assert.rejects(resolveTarget(api,normalizePayload(input())),e=>e.code==='ON_MCR_INVOICE'&&e.message.includes(period+' invoice row')&&e.message.includes('Annual Broker SFC - $250')&&/Nothing was sent/.test(e.message));assert.equal(api.writes.length,0);
  }
  // A lender quarter looks only at the same quarter's MCR invoice.
  const q3=normalizePayload(input({type:'lender',year:2026,period:'MCRQ3'}));
@@ -47,6 +47,25 @@ await test('MCR row without an SFC line: a separate SFC row is created and the M
  // Another client's MCR invoice with an SFC line does not block this client.
  const other={id:'recMcrRow0000009',fields:{[F.client]:['recSomeoneElse001'],[F.period]:'2025 Q4',[F.service]:'MCR',[F.detail]:'Annual Broker SFC - $250'}};
  assert.equal((await resolveTarget(mockApi({rows:[other]}),p)).record,null);
+});
+await test('one invoice per client and SFC: every path that could make a second one stops or reuses the row',async()=>{
+ const p=normalizePayload(input()),key=client.id+'|SFC|2025 Annual';
+ // Sending twice: the second send finds the first row and reuses it (unchanged), never a new row.
+ const first=mockApi();await saveBilling(first,p,await resolveTarget(first,p));const created=first.writes[0].fields;assert.equal(created[F.key],key);
+ const again=mockApi({rows:[{id:'recNewRecord00001',fields:created}]}),target=await resolveTarget(again,p);assert.equal(target.record.id,'recNewRecord00001');assert.equal((await saveBilling(again,p,target)).action,'unchanged');assert.equal(again.writes.length,0);
+ // A new row is always written as a keyed upsert, so two people sending at the same moment share one row.
+ assert.equal(first.writes[0].id,undefined);assert.ok(created[F.key]);
+ // The same client typed with a different company spelling still matches by NMLS ID and the same key.
+ assert.equal((await resolveTarget(mockApi({rows:[{id:'recNewRecord00001',fields:created}]}),normalizePayload(input({company:'EXAMPLE MORTGAGE, L.L.C.'})))).record.id,'recNewRecord00001');
+ // Annual and fourth quarter of the same year are the same work: a row under one blocks the other.
+ const q4Row={id:'recSfcQ4Row00001',fields:{[F.client]:[client.id],[F.period]:'2025 Q4',[F.service]:'SFC',[F.detail]:'4Q 2025 Quarterly Broker SFC - $250\nTotal: $250',[F.total]:250}};
+ const blocked=mockApi({rows:[q4Row]});await assert.rejects(resolveTarget(blocked,p),e=>e.code==='SFC_ALREADY_BILLED'&&e.message.includes('2025 Q4'));assert.equal(blocked.writes.length,0);
+ const annualRow={id:'recSfcAnnual0001',fields:{[F.client]:[client.id],[F.period]:'2025 Annual',[F.service]:'SFC',[F.detail]:'2025 Annual Broker SFC - $250',[F.total]:250,[F.invoice]:'INV-7'}};
+ await assert.rejects(resolveTarget(mockApi({rows:[annualRow]}),normalizePayload(input({period:'MCRQ4'}))),e=>e.code==='SFC_ALREADY_BILLED'&&e.message.includes('2025 Annual'));
+ // Other quarters are separate work and are not blocked by each other.
+ assert.equal((await resolveTarget(mockApi({rows:[q4Row]}),normalizePayload(input({period:'MCRQ3'})))).record,null);
+ // A hand-made row with no service chosen but an SFC line for the period also blocks.
+ await assert.rejects(resolveTarget(mockApi({rows:[{id:'recHandMade000001',fields:{[F.company]:'Example Mortgage LLC',[F.period]:'2025 Q4',[F.detail]:'Annual SFC $250'}}]}),p),e=>e.code==='ON_MCR_INVOICE');
 });
 await test('existing SFC row: updated unless invoiced, paid or included',async()=>{
  const api=mockApi({rows:[row()]}),p=normalizePayload(input()),target=await resolveTarget(api,p);assert.equal(target.record.id,'recExampleRecord1');
