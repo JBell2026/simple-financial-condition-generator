@@ -1,5 +1,7 @@
 import {calculatedReview,calculations,filingCompare,orderedReview} from './calculated.mjs';
 import {balanceSheetSource,isBalanceSheetName,pageChecks,chosenPages,onlyPages,pagePhrase} from './balance-source.mjs';
+import {sfcBilling,currency} from './billing.mjs';
+import {createBillingSender} from './billing-send.mjs';
 import {guide,sourceLink,definitionsUrl,definitionsUrlV6,definitionWarnings,definitionIssues,requiresOtherAssetsExplanation} from './fv7.mjs';
 import {mountCombined} from './combined.mjs';
 import {mountAllocator} from './expenses.mjs';
@@ -312,6 +314,19 @@ document.querySelectorAll('label.upload').forEach(box=>{
 });
 // A file dropped anywhere else would make the browser open it and leave the page, losing the work in progress.
 ['dragover','drop'].forEach(type=>window.addEventListener(type,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();}));
+
+// ---- Billing for SFC-only work (step 5). The fee comes from the client type; the row is
+// saved in Airtable only after the server's preview is confirmed. ----
+function billingNow(){return sfcBilling({type:$('billingType').value,year:$('reportYear').value,period:$('xmlPeriod').value});}
+const billingSender=createBillingSender(()=>{const b=billingNow(),company=$('company').value.trim(),nmls=$('nmls').value.trim();if(!company)throw Error('Enter the company name in step 1.');if(!/^[1-9]\d{0,9}$/.test(nmls))throw Error('Enter the client’s NMLS ID in step 1. Billing matches the client by NMLS ID.');return {company,nmls,type:b.type,year:b.year,period:b.period};});
+function renderBilling(){
+ billingSender.invalidate();$('billingStatus').textContent='';
+ let b;try{b=billingNow();}catch(e){$('billingDetail').hidden=true;$('billingDescription').value='';$('billingSummary').textContent=$('billingType').value?e.message:'Choose the client type to see the fee.';return;}
+ $('billingSummary').textContent=b.label+': '+currency(b.total)+'. It will be recorded under the reporting period “'+b.billingPeriod+'”.';$('billingDescription').value=b.description;$('billingDetail').hidden=false;
+}
+['billingType','reportYear','xmlPeriod','company','nmls'].forEach(id=>['input','change'].forEach(type=>$(id).addEventListener(type,renderBilling)));
+$('copyBilling').onclick=async()=>{const text=$('billingDescription').value;if(!text)return;try{await navigator.clipboard.writeText(text);$('billingStatus').textContent='Copied. Paste it into the Airtable description field.';}catch{$('billingDescription').focus();$('billingDescription').select();$('billingStatus').textContent='Press Ctrl+C (or Cmd+C) to copy the selected text.';}};
+renderBilling();
 
 // ---- Steps: the page is worked through five steps, each showing where it stands ----
 const stepNames=['Client','Balance sheet','Profit and loss','Checks and equity','Enter in NMLS'];

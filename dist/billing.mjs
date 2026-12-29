@@ -1,0 +1,20 @@
+// SFC-only billing, from the Simple Pricing Guide of December 2026 (the same fees the
+// MCR XML Generator uses for its optional SFC line). Professional fees in USD.
+// Shared by the page and by api/billing.mjs, which recalculates everything it is sent.
+export const sfcFees={broker:{rate:250,label:'Annual Broker SFC',choice:'Broker — annual SFC'},lender:{rate:150,label:'Quarterly Lender SFC',choice:'Lender — quarterly SFC'}};
+export const currency=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(value);
+// `period` is the app's reporting period (MCRQ1 to MCRQ4 or MCRANNUAL). The billing period
+// is the name of the Airtable reporting period the row is filed under.
+export function sfcBilling({type,year,period}={}){
+ const fee=sfcFees[type];if(!fee)throw Error('Choose whether the client is a broker or a lender.');
+ const y=Number(year);if(!Number.isInteger(y)||y<2024||y>2100)throw Error('Enter the reporting year in step 1.');
+ const quarter=/^MCRQ([1-4])$/.exec(String(period||''))?.[1],annual=period==='MCRANNUAL';
+ if(!quarter&&!annual)throw Error('Choose the reporting period in step 1.');
+ const billingPeriod=annual?y+' Annual':y+' Q'+quarter;
+ return {type,year:y,period,billingPeriod,label:fee.label,total:fee.rate,pricing:'December 2026',
+  description:(annual?String(y):quarter+'Q '+y)+' '+fee.label+' - '+currency(fee.rate)+'\nTotal: '+currency(fee.rate)};
+}
+// The MCR reporting periods whose invoice could already carry this SFC: the same quarter,
+// or for an annual SFC the fourth quarter of that year and the first quarter of the next,
+// which is when the annual report is prepared.
+export const mcrPeriodsFor=billing=>billing.period==='MCRANNUAL'?[billing.year+' Q4',(billing.year+1)+' Q1']:[billing.billingPeriod];
