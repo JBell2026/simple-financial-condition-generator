@@ -60,6 +60,9 @@ export function reportingDate(year,period){
  return /^\d{4}$/.test(String(year))&&formVersion(year)&&ends[period]?String(year)+'-'+ends[period]:'';
 }
 export const scheduleOFields=Object.keys(fcSchema.ScheduleOSection);
+// Column 5 is "Residential portfolio management and all other ($)". Interest income not
+// reported elsewhere (C060) goes there as well as in Total (Jim's rule, 2026-12-29).
+export const functionalColumn={C060:'5'};
 // NMLS form version by reporting year: Form Version 6 covers 2024 and 2025 periods,
 // Form Version 7 covers 2026 onward. Earlier years (Form Version 5) are not produced.
 export const formVersion=year=>{const y=Number(String(year).slice(0,4));return y>=2026&&y<=9999?7:y>=2024?6:0;};
@@ -88,6 +91,9 @@ export function exportXml(result,meta){
   if(!Number.isSafeInteger(cents)||!Number.isSafeInteger(n)||Math.abs(n)>9999999999999)throw Error('Invalid XML amount for '+code+'.');
   if(['PositiveDollar','Count'].includes(type)&&n<0)throw Error(code+' cannot be negative.');
   sections[section].push(`      <${tag}>${n}</${tag}>`);
+  // Schedule C and D lines have a Total column (_1) and functional columns. Where a line's
+  // amount belongs wholly to one functional column, that column carries it as well.
+  if(n!==0&&functionalColumn[code])sections[section].push(`      <${code}_${functionalColumn[code]}>${n}</${code}_${functionalColumn[code]}>`);
  }
  // Equity rollforward (Schedule B-350R): beginning balance, net income and equity
  // adjustments are sent when they have been worked out. NMLS calculates the ending balance.

@@ -33,4 +33,13 @@ fs.writeFileSync('/tmp/fc-v6-test.xml',v6);fs.writeFileSync('/tmp/fc-v7-test.xml
 const lint=(xsd,file)=>{try{execFileSync('xmllint',['--noout','--schema','schemas/'+xsd,file],{stdio:'pipe'});return true;}catch(e){if(e.code==='ENOENT')return null;return false;}};
 if(lint('MCRUploadSchemaV6.xsd','/tmp/fc-v6-test.xml')===null)console.log('xmllint not installed: schema validation skipped.');
 else{assert.equal(lint('MCRUploadSchemaV6.xsd','/tmp/fc-v6-test.xml'),true);assert.equal(lint('MCRBatchFileSchemaV7.xsd','/tmp/fc-v7-test.xml'),true);assert.equal(lint('MCRBatchFileSchemaV7.xsd','/tmp/fc-v6-test.xml'),false);assert.equal(lint('MCRUploadSchemaV6.xsd','/tmp/fc-v7-test.xml'),false);}
+// C060 with an amount is sent in the Total column and in column 5 (Residential portfolio
+// management and all other); with no amount both stay 0.
+for(const [date,period,xsd] of [['2026-03-31','MCRQ1','MCRBatchFileSchemaV7.xsd'],['2025-12-31','MCRANNUAL','MCRUploadSchemaV6.xsd']]){
+ const withInterest=exportXml({...result,groups:{...result.groups,C210:19987700,C060:12300}},{...meta,date,period});
+ assert(withInterest.includes('<C060_1>123</C060_1>')&&withInterest.includes('<C060_5>123</C060_5>'));assert.equal(withInterest.match(/<C060_5>/g).length,1);
+ for(const n of [2,3,4])assert(withInterest.includes('<C060_'+n+'>0</C060_'+n+'>'));
+ fs.writeFileSync('/tmp/fc-c060-test.xml',withInterest);const ok=lint(xsd,'/tmp/fc-c060-test.xml');assert(ok===null||ok===true);
+}
+assert(v7.includes('<C060_1>0</C060_1>')&&v7.includes('<C060_5>0</C060_5>'));
 console.log('Form Version 6 (2024–2025) and Form Version 7 exports, Schedule O field sets and schema validation passed.');
