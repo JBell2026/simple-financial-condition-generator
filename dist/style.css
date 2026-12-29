@@ -245,3 +245,4 @@ main[data-current] section[hidden]{display:none!important}
 #addClient{margin:0}
 details.fold{border-top:0;margin-top:14px;padding-top:0}details.fold>summary{font:700 17px Spartan,sans-serif;padding:12px 14px;background:#F7F4EC;border:1px solid #D8D0C5;border-radius:8px}details.fold[open]>summary{margin-bottom:12px}#categoryBox .payroll-split{margin-top:14px}
 @media print{body.print-sheet #sheetFold>summary{display:none}}
+.upload.dragging{border-color:#985448;border-style:solid;background:#EFE7DA}.upload .drop-note{color:#985448;font-weight:600;margin-top:6px}.upload .drop-note:empty{display:none}

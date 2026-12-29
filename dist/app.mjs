@@ -292,6 +292,27 @@ renderRollforward();
 renderRoundingChecks();
 showMemoryCount();
 
+// ---- Drag and drop: a file dropped on an upload box is handed to that box's file input,
+// so it is read exactly as if it had been chosen with the button. ----
+function dropFile(input,files){
+ const allowed=input.accept.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean),list=[...files];
+ const file=list.find(f=>allowed.some(ext=>f.name.toLowerCase().endsWith(ext)));
+ if(!file)return list.length?'That file type cannot be read here. Use '+allowed.join(', ').replace(/, ([^,]*)$/,' or $1')+'.':'';
+ const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));
+ return list.length>1?'Several files were dropped. Only '+file.name+' was read.':'';
+}
+document.querySelectorAll('label.upload').forEach(box=>{
+ const input=box.querySelector('input[type=file]'),note=document.createElement('small');note.className='drop-note';note.setAttribute('role','status');box.append(note);
+ let depth=0;const lit=on=>box.classList.toggle('dragging',on);
+ box.addEventListener('dragenter',e=>{e.preventDefault();depth++;lit(true);});
+ box.addEventListener('dragover',e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect=input.disabled?'none':'copy';});
+ box.addEventListener('dragleave',()=>{depth=Math.max(0,depth-1);if(!depth)lit(false);});
+ box.addEventListener('drop',e=>{e.preventDefault();depth=0;lit(false);if(input.disabled){note.textContent='Wait for the current file to finish reading.';return;}note.textContent=dropFile(input,e.dataTransfer?.files||[]);});
+ input.addEventListener('change',()=>{if(document.activeElement===input)note.textContent='';});
+});
+// A file dropped anywhere else would make the browser open it and leave the page, losing the work in progress.
+['dragover','drop'].forEach(type=>window.addEventListener(type,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();}));
+
 // ---- Steps: the page is worked through five steps, each showing where it stands ----
 const stepNames=['Client','Balance sheet','Profit and loss','Checks and equity','Enter in NMLS'];
 let currentStep=1;
