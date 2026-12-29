@@ -97,12 +97,16 @@ export function exportXml(result,meta){
  if(result.groups.D260||result.groups.D270)throw Error('Schedule O is reported with all zeros, but '+(result.groups.D260?'D260':'D270')+' has an amount that NMLS requires to match Schedule O. Remove that amount or complete Schedule O in NMLS.');
  sections.ScheduleOSection=scheduleOFieldsFor(version).map(tag=>`      <${tag}>0</${tag}>`);
  if(String(meta.otherAssetsExplanation||'').trim()){const text=String(meta.otherAssetsExplanation).trim().replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&apos;'}[c]));sections.ScheduleASection.push('      <A230J_1>'+text+'</A230J_1>');}
- // Form Version 6: NMLS leaves a field blank unless the file carries it, so every amount
- // field in Schedules A to D that has no value is sent as 0, in the schema's order. Text
- // fields are not filled. Form Version 7 files are unchanged.
- if(version===6)for(const name of ['ScheduleASection','ScheduleBSection','ScheduleCSection','ScheduleDSection']){
+ // NMLS leaves a field blank unless the file carries it, so every amount field in
+ // Schedules A to D that has no value is sent as 0, in the schema's order, in both form
+ // versions. Text fields are not filled. A file with no income or expense amounts (a
+ // balance sheet on its own) leaves Schedules C and D out, so it cannot zero a P&L already
+ // in NMLS; the three typed rollforward lines are written only from an entered rollforward.
+ const typedRollforward=['B350A_1','B350B_1','B350N_1'];
+ for(const name of ['ScheduleASection','ScheduleBSection','ScheduleCSection','ScheduleDSection']){
   const have=new Map(sections[name].map(line=>[/<([A-Z0-9_]+)>/.exec(line)[1],line]));
-  sections[name]=Object.entries(fcSchema[name]).filter(([tag,type])=>have.has(tag)||type!=='ExplanatoryText').map(([tag])=>have.get(tag)||`      <${tag}>0</${tag}>`);
+  if(/Schedule[CD]/.test(name)&&!sections.ScheduleCSection.length&&!sections.ScheduleDSection.length)continue;
+  sections[name]=Object.entries(fcSchema[name]).filter(([tag,type])=>have.has(tag)||(type!=='ExplanatoryText'&&!typedRollforward.includes(tag))).map(([tag])=>have.get(tag)||`      <${tag}>0</${tag}>`);
  }
  const body=Object.entries(sections).filter(([,rows])=>rows.length).map(([name,rows])=>`    <${name}>\n${rows.join('\n')}\n    </${name}>`).join('\n');
  return `<?xml version="1.0" encoding="utf-8"?>\n<Mcr formVersion="v${version}" type="E" year="${year}" periodType="${period}">\n  <Fc>\n${body}\n  </Fc>\n</Mcr>\n`;
