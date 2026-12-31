@@ -95,7 +95,7 @@ export function mountAllocator({readPdf,getSource,getMeta,onChange,getBalance}){
  // is divided between loan officers (D010) and other staff (D020) by the amount entered.
  let payrollEdited=false;
  function payrollSplit(){const list=rows.filter(r=>r.include&&r.category==='B'&&Number.isSafeInteger(r.cents)),total=list.reduce((t,r)=>t+r.cents,0),auto=list.filter(r=>isLoanOfficerPay(r.label)).reduce((t,r)=>t+r.cents,0);
-  let mlo=payrollEdited?amount($('payrollMlo').value):auto;if(!Number.isSafeInteger(mlo))mlo=auto;return {total,mlo,other:total-mlo,count:list.length,auto};}
+  const mlo=payrollEdited?amount($('payrollMlo').value):auto;return {total,mlo,other:Number.isSafeInteger(mlo)?total-mlo:null,count:list.length,auto};}
  function fieldRows(){const pay=payrollSplit(),out=rows.filter(r=>r.category!=='B').map(r=>({...r,field:categoryField[r.category]||''}));
   if(pay.count){if(pay.mlo)out.push({id:-1,label:'Payroll — loan officers',cents:pay.mlo,field:'D010',category:'B',include:true,source:'Payroll split'});if(pay.other)out.push({id:-2,label:'Payroll — other staff',cents:pay.other,field:'D020',category:'B',include:true,source:'Payroll split'});}
   return out;}
@@ -135,7 +135,7 @@ export function mountAllocator({readPdf,getSource,getMeta,onChange,getBalance}){
  // with its total and the NMLS line it is entered on.
  {const pay=payrollSplit(),byCat=Object.fromEntries(categories.map(([c])=>[c,{total:0,count:0}]));for(const r of s.active){if(!Number.isSafeInteger(r.cents)||!byCat[r.category])continue;byCat[r.category].total+=r.cents;byCat[r.category].count++;}
  if(!payrollEdited&&document.activeElement!==$('payrollMlo'))$('payrollMlo').value=pay.count?(pay.mlo/100).toFixed(0):'';
- $('payrollSplitBox').hidden=!pay.count;$('payrollOther').textContent=pay.count?money(pay.other)+' goes to D020 (other staff)':'';$('payrollReset').hidden=!payrollEdited;
+ $('payrollSplitBox').hidden=!pay.count;$('payrollOther').textContent=pay.count?(Number.isSafeInteger(pay.other)?money(pay.other)+' goes to D020 (other staff)':'Enter a valid payroll allocation.'):'';$('payrollReset').hidden=!payrollEdited;
  const line=(cat,name,count,total,where,cls='')=>'<tr class="'+cls+'"><td>'+cat+'</td><td>'+name+'</td><td>'+(count===null?'':count)+'</td><td>'+money(total)+'</td><td>'+where+'</td></tr>';
  const operating=categories.filter(([c])=>c!=='K'),d310=operating.reduce((t,[c])=>t+byCat[c].total,0),taxes=byCat.K.total,grossOk=Number.isSafeInteger(grossValue);
  $('categoryTotals').innerHTML='<table><thead><tr><th></th><th>Category</th><th>Lines</th><th>Total</th><th>Enter in NMLS on</th></tr></thead><tbody>'

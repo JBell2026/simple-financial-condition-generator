@@ -333,19 +333,19 @@ const stepNames=['Client','Balance sheet','Profit and loss','Checks and equity',
 let currentStep=1;
 function stepStates(){
  const r=reconcile(rows,controls),meta={company:$('company').value.trim(),date:$('date').value,entity:$('entityType').value};
- let lines=[],figures={};try{lines=allocator.getLines();figures=allocator.getFigures();}catch{}
+ let lines=[],figures={},classificationIssues=[];try{lines=allocator.getLines();figures=allocator.getFigures();classificationIssues=allocator.getReport().issues;}catch{}
  const bsIssues=r.count?[...r.issues,...definitionIssues(r.groups,{otherAssetsExplanation:$('otherAssetsExplanation').value})]:[];
  const allowed=entityEquity(),equityOff=rows.some(x=>x.include&&x.section==='Equity'&&x.code&&allowed&&!allowed.includes(x.code));
  const one=!meta.company&&!meta.entity?'todo':meta.company&&meta.date&&meta.entity?'done':'attention';
  const two=!r.count?'todo':bsIssues.length||equityOff||rows.some(x=>x.include&&!x.code)?'attention':'done';
- const three=!lines.length?'todo':Number.isSafeInteger(figures.gross)&&Number.isSafeInteger(figures.reportedNet)?'done':'attention';
+ const three=!lines.length?'todo':Number.isSafeInteger(figures.gross)&&Number.isSafeInteger(figures.reportedNet)&&!classificationIssues.length?'done':'attention';
  const four=lastTies.some(t=>t===false)?'attention':lastTies.some(t=>t===null)?'todo':lastRollforward.begin===null?'attention':'done';
  const five=[one,two,three,four].every(x=>x==='done')?'done':[one,two,three,four].some(x=>x==='attention')?'attention':'todo';
  return [one,two,three,four,five];
 }
 function stepNote(i,state){
  if(state==='done')return i===4?'Ready':'Done';if(state==='todo')return i>=3&&stepStates().slice(0,i).some(x=>x!=='todo')?'Waiting on earlier steps':'Not started';
- return ['Finish the client details','Needs attention','Income or net income missing',lastTies.some(t=>t===false)?'A check does not tie':lastTies.some(t=>t===null)?'Waiting on earlier steps':'Enter beginning equity','Earlier steps need attention'][i];
+ return ['Finish the client details','Needs attention','Review income, classifications and allocations',lastTies.some(t=>t===false)?'A check does not tie':lastTies.some(t=>t===null)?'Waiting on earlier steps':'Enter beginning equity','Earlier steps need attention'][i];
 }
 function renderSteps(){
  const states=stepStates();
