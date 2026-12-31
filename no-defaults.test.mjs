@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {classifyExpense,parseExpenses,expenseSummary,expenseConfidence} from './dist/expenses.mjs';
+import {buildScheduleD,readScheduleWorkbook} from './dist/schedule-d.mjs';
+import {readSfc,combineReports} from './dist/combined.mjs';
+import {reconcile} from './dist/engine.mjs';
+const rows=parseExpenses(['Profit and Loss','Income $500','Expenses','Unclear activity $100','Rent $50','Total Expenses $150','Net Income $350']);
+assert.equal(rows.length,2);assert.equal(rows[0].category,'');assert.equal(rows[1].category,'E');assert.equal(expenseSummary(rows).total,15000);assert.ok(expenseSummary(rows).issues.some(s=>s.includes('Choose a category')));assert.equal(classifyExpense('mysterious line'),'');assert.equal(expenseConfidence(rows[0]).level,'low');
+const options={gross:50000,interest:0,reportedNet:35000,incomeField:'C230'};
+const uncertain=buildScheduleD(rows.map(r=>({...r,field:r.category==='E'?'D200':''})),options);assert.ok(uncertain.issues.some(s=>s.includes('Choose a Schedule D field')));
+const confirmed=buildScheduleD([{...rows[0],field:'D280',category:'I'},{...rows[1],field:'D200'}],options);assert.deepEqual(confirmed.issues,[]);assert.equal(confirmed.groups.C230,50000);assert.equal(confirmed.groups.D280,10000);
+const missingRevenue=buildScheduleD([{...rows[1],field:'D200'}],{gross:50000,interest:0,reportedNet:45000});assert.ok(missingRevenue.issues.some(s=>s.includes('income field')));assert.ok(!Object.hasOwn(missingRevenue.groups,'C210'));
+const book={Sheets:{SFC:{A22:{v:'D050'},A3:{v:100},L26:{v:200},L28:{v:100}}}};assert.throws(()=>readSfc(book),/income field/);assert.deepEqual(readSfc(book,{incomeField:'C230'}).issues,[]);
+const setup={Sheets:{'Schedule D Lines':{A2:{v:'D200'},B2:{v:'Rent'},C2:{v:50},E2:{v:'Yes'}},'Schedule D Setup':{B1:{v:'Simple Schedule D v1'},B5:{v:500},B6:{v:0},B7:{v:450}}}};assert.ok(readScheduleWorkbook(setup).issues.some(s=>s.includes('income field')));
+const balance=reconcile([{include:true,code:'A010',cents:100000,label:'Cash',section:'Assets'},{include:true,code:'B280',cents:100000,label:'Equity',section:'Equity'}]);assert.equal(combineReports(balance,uncertain,{company:'Synthetic Test',date:'2026-09-30',period:'MCRQ3'}).xml,null);
+const source=fs.readFileSync('dist/expenses.mjs','utf8'),html=fs.readFileSync('dist/index.html','utf8');for(const id of ['unreadReviewed','payrollConfirmed'])assert.ok(html.includes(`id="${id}"`));assert.ok(source.includes("lastUnread.length&&!$('unreadReviewed').checked"));assert.ok(source.includes("pay.count&&!$('payrollConfirmed').checked"));assert.ok(html.includes('<select id="incomeField"><option value="">'));
+console.log('No-default classification, retained unknown amounts, explicit income, legacy workbook blocking, and XML gating tests passed.');

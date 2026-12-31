@@ -1,8 +1,10 @@
+const readSfc=(book,options={})=>rawReadSfc(book,{incomeField:'C210',...options});
+const buildScheduleD=(rows,options={})=>rawBuildScheduleD(rows,{incomeField:'C210',...options});
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
-import {buildScheduleD,splitExpense,suggestD,addScheduleWorkbook,readScheduleWorkbook,dReviewRows} from './dist/schedule-d.mjs';
-import {readSfc,combineReports} from './dist/combined.mjs';
+import {buildScheduleD as rawBuildScheduleD,splitExpense,suggestD,addScheduleWorkbook,readScheduleWorkbook,dReviewRows} from './dist/schedule-d.mjs';
+import {readSfc as rawReadSfc,combineReports} from './dist/combined.mjs';
 import {reconcile} from './dist/engine.mjs';
 const rows=[['D010',10000],['D020',5000],['D150',2000],['D200',3000],['C150',1000],['D520',2000],['D540',1000],['D560',-500]].map(([field,cents],i)=>({id:i+1,field,cents,label:field,source:'Test P&L',include:true}));
 const options={gross:50000,interest:500,reportedNet:27500,incomeField:'C210',meta:{company:'Test',date:'2026-09-30'}};

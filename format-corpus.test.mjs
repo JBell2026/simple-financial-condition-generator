@@ -1,3 +1,4 @@
+const buildScheduleD=(rows,options={})=>rawBuildScheduleD(rows,{incomeField:'C210',...options});
 // Runs synthetic statements in common accounting-software and CPA layouts through the
 // same import path as the browser. Each must foot and reconcile with no dropped lines.
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import {corpus} from './fixtures/statement-layouts.mjs';
 import {parseLines,reconcile,amountColumns,selectAmountColumn,selectAmountsByPage} from './dist/engine.mjs';
 import {balanceSheetSource} from './dist/balance-source.mjs';
 import {parseExpenses,expenseSummary} from './dist/expenses.mjs';
-import {extractPLFigures,suggestD,buildScheduleD} from './dist/schedule-d.mjs';
+import {extractPLFigures,suggestD,buildScheduleD as rawBuildScheduleD} from './dist/schedule-d.mjs';
 for(const [name,c] of Object.entries(corpus)){
  const raw=(c.bs+(c.pl?'\f'+c.pl:'')).split('\f').flatMap((p,pi)=>p.split('\n').map((text,i)=>({text,page:pi+1,source:`Page ${pi+1}, line ${i+1}`})));
  const columns=amountColumns(raw.filter(l=>l.page===1)),all=raw.map(l=>selectAmountColumn(l,columns.index));

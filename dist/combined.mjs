@@ -24,7 +24,7 @@ export function readSfc(book,options={}){
  const overrideAddress='B'+(36+shift),grossAddress='L'+(26+shift),interestAddress='L'+(27+shift),netAddress='L'+(28+shift);
  const override=value(overrideAddress);const gross=override!==null?override:value(grossAddress,true);
  const interest=value(interestAddress)||0,net=value(netAddress,true),expenses=categoryTotals.reduce((a,b)=>a+b,0);
- const incomeField=options.incomeField||'C210';if(!['C210','C220','C230','C240','C770'].includes(incomeField))throw Error('Select a supported income field.');
+ const incomeField=options.incomeField||'';if(!['C210','C220','C230','C240','C770'].includes(incomeField))throw Error('Select a supported income field.');
  const split=incomeSplit(options.incomeSplit,incomeField,gross-interest,issues);
  groups[incomeField]=gross-interest-split.cents;if(split.field)groups[split.field]=split.cents;groups.C060=interest;
  groups.D310=expenses;groups.D510=net;

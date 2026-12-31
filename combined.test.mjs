@@ -1,6 +1,7 @@
+const readSfc=(book,options={})=>rawReadSfc(book,{incomeField:'C210',...options});
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {readSfc,combineReports} from './dist/combined.mjs';
+import {readSfc as rawReadSfc,combineReports} from './dist/combined.mjs';
 import {parseLines,reconcile,exportXml} from './dist/engine.mjs';
 function fixture(shift=0){return {Sheets:{SFC:{A2:{v:'Payroll Director'},A3:{v:100},['A'+(22+shift)]:{v:'D050'},['L'+(26+shift)]:{v:200},['L'+(28+shift)]:{v:100}}}};}
 const s=readSfc(fixture());assert.equal(s.gross,20000);assert.equal(s.grossSource,'SFC!L26');assert.equal(s.groups.D050,10000);assert.equal(s.groups.D310,10000);assert.equal(s.groups.D510,10000);assert.deepEqual(s.issues,[]);
