@@ -236,5 +236,5 @@ export function mountAllocator({readPdf,getSource,getMeta,onChange,getBalance}){
  const getFigures=()=>({gross:amount($('scheduleGross').value),reportedNet:amount($('scheduleNet').value)});
  function adjustLine(id,delta){const r=rows.find(x=>x.id===id);if(!r||!Number.isSafeInteger(delta))return;r.cents+=delta;onChange();render();}
  for(const id of ['unreadReviewed','payrollConfirmed'])$(id).onchange=()=>{onChange();summary();};
- render();return {getReport,getNet,getLines,getFigures,adjustLine};
+ render();return {getReport,getNet,getLines,getFigures,adjustLine,getSourceLines:()=>lastLines,getSourceName:()=>sourceName};
 }

@@ -1,5 +1,6 @@
 import {calculatedReview,calculations,filingCompare,orderedReview} from './calculated.mjs';
 import {balanceSheetSource,isBalanceSheetName,pageChecks,chosenPages,onlyPages,pagePhrase} from './balance-source.mjs';
+import {dateChecks,longDate} from './statement-dates.mjs';
 import {sfcBilling,currency} from './billing.mjs';
 import {createBillingSender} from './billing-send.mjs';
 import {guide,sourceLink,definitionsUrl,definitionsUrlV6,definitionWarnings,definitionIssues,requiresOtherAssetsExplanation} from './fv7.mjs';
@@ -315,25 +316,74 @@ document.querySelectorAll('label.upload').forEach(box=>{
 // A file dropped anywhere else would make the browser open it and leave the page, losing the work in progress.
 ['dragover','drop'].forEach(type=>window.addEventListener(type,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();}));
 
-// ---- Net income cross-check, at the top of step 3: the net income printed on the P&L
-// against the net income line in the balance sheet's equity section. A difference is a
-// question for the client, so it gets its own alert; it does not block the download. ----
-function renderNetIncomeCheck(){
- const box=$('netIncomeCheck'),bs=balanceSheetNetIncome(rows);let pl=null;try{pl=allocator.getFigures().reportedNet;}catch{}
+// ---- Initial checks. Both statements can be added in step 1; before any other work the
+// app checks (1) that they cover the right dates for the reporting period and (2) that the
+// P&L's net income agrees with the balance sheet's. Each failure is its own "contact the
+// client" alert. Neither blocks the download. ----
+function netIncomeState(){
+ const bs=balanceSheetNetIncome(rows);let pl=null;try{pl=allocator.getFigures().reportedNet;}catch{}
  const hasBs=rows.some(r=>r.include),hasPl=Number.isSafeInteger(pl);
- box.className='net-check';box.setAttribute('role','status');
- if(!hasBs&&!hasPl){box.hidden=true;box.innerHTML='';return;}
- box.hidden=false;
- if(!hasBs||!hasPl){box.innerHTML='<strong>Net income check.</strong> Waiting for '+(!hasBs?'the balance sheet (step 2)':'the net income from the P&amp;L')+'.';return;}
- if(!bs){box.innerHTML='<strong>Net income check.</strong> The balance sheet has no net income line in its equity section, so it cannot be compared with the P&amp;L’s '+escape(usd(pl))+'.';return;}
+ if(!hasBs||!hasPl)return {state:'waiting',hasBs,hasPl,pl,bs};
+ if(!bs)return {state:'none',pl,bs,hasBs,hasPl};
  const diff=pl-bs.cents,line=bs.labels.length>1?'lines “'+bs.labels.join('”, “')+'”':'line “'+bs.labels[0]+'”';
- if(Math.abs(diff)<=100){box.classList.add('ok');box.innerHTML='<strong>Net income matches.</strong> The P&amp;L shows '+escape(usd(pl))+' and the balance sheet '+escape(line)+' shows '+escape(usd(bs.cents))+(diff?' (a $1 rounding difference)':'')+'.';return;}
- box.classList.add('alert');box.setAttribute('role','alert');
- box.innerHTML='<strong>Contact the client: net income does not match.</strong><span>The P&amp;L shows net income of '+escape(usd(pl))+'. The balance sheet '+escape(line)+' shows '+escape(usd(bs.cents))+'. The difference is '+escape(usd(Math.abs(diff)))+'.</span><span>The two statements should agree for the same period. Ask the client which figure is right, or for statements covering the same dates, before filing.</span>';
+ return {state:Math.abs(diff)<=100?'ok':'wrong',pl,bs,diff,line,hasBs,hasPl};
+}
+function datesState(){let plLines=[];try{plLines=allocator.getSourceLines();}catch{}return {...dateChecks($('reportYear').value,$('xmlPeriod').value,rawLines,plLines),hasBs:rawLines.length>0,hasPl:plLines.length>0};}
+const range=p=>p.start&&p.end?longDate(p.start)+' to '+longDate(p.end):p.end?'a period ending '+longDate(p.end):'a period starting '+longDate(p.start);
+// The date alert, or '' when the dates are right or could not be read.
+function dateAlertHtml(d,which){
+ const lines=[];
+ if(which!=='pl'&&d.balanceSheet.state==='wrong')lines.push('The balance sheet is dated '+escape(longDate(d.balanceSheet.found.asOf))+'. For '+escape(d.expected.label)+' it should be dated '+escape(longDate(d.expected.end))+'.');
+ if(which!=='bs'&&d.profitLoss.state==='wrong')lines.push('The P&amp;L covers '+escape(range(d.profitLoss.found))+'. For '+escape(d.expected.label)+' it should cover '+escape(longDate(d.expected.start))+' to '+escape(longDate(d.expected.end))+(d.expected.quarter?', that quarter only':', the full year')+'.');
+ return lines.length?'<div class="net-check alert" role="alert"><strong>Contact the client: the statements do not cover the right dates.</strong>'+lines.map(l=>'<span>'+l+'</span>').join('')+'<span>Check the reporting year and period in step 1 first. If they are right, ask the client for statements covering these dates.</span></div>':'';
+}
+function netAlertHtml(n,d){
+ const partYear=d.expected&&d.expected.quarter>1;
+ return '<div class="net-check alert" role="alert"><strong>Contact the client: net income does not match.</strong><span>The P&amp;L shows net income of '+escape(usd(n.pl))+'. The balance sheet '+escape(n.line)+' shows '+escape(usd(n.bs.cents))+'. The difference is '+escape(usd(Math.abs(n.diff)))+'.</span>'+(partYear?'<span>A balance sheet usually shows net income for the year to date, while a P&amp;L for one quarter shows that quarter only, so the two can differ for this period. Confirm with the client which the balance sheet figure is.</span>':'<span>The two statements should agree for the same period. Ask the client which figure is right before filing.</span>')+'</div>';
+}
+function renderNetIncomeCheck(){
+ const box=$('netIncomeCheck'),n=netIncomeState(),d=datesState();
+ for(const [id,which] of [['dateAlert2','bs'],['dateAlert3','pl']]){const html=dateAlertHtml(d,which);$(id).innerHTML=html;$(id).hidden=!html;}
+ box.className='net-check';box.setAttribute('role','status');
+ if(!n.hasBs&&!n.hasPl){box.hidden=true;box.innerHTML='';}
+ else{box.hidden=false;
+  if(n.state==='waiting')box.innerHTML='<strong>Net income check.</strong> Waiting for '+(!n.hasBs?'the balance sheet (step 2)':'the net income from the P&amp;L')+'.';
+  else if(n.state==='none')box.innerHTML='<strong>Net income check.</strong> The balance sheet has no net income line in its equity section, so it cannot be compared with the P&amp;L’s '+escape(usd(n.pl))+'.';
+  else if(n.state==='ok'){box.classList.add('ok');box.innerHTML='<strong>Net income matches.</strong> The P&amp;L shows '+escape(usd(n.pl))+' and the balance sheet '+escape(n.line)+' shows '+escape(usd(n.bs.cents))+(n.diff?' (a $1 rounding difference)':'')+'.';}
+  else{box.className='';box.removeAttribute('role');box.innerHTML=netAlertHtml(n,d);}
+ }
+ renderInitialChecks(n,d);
+}
+// The step 1 panel: alerts first, then one line per check.
+function renderInitialChecks(n=netIncomeState(),d=datesState()){
+ const panel=$('initialChecks');if(!d.hasBs&&!d.hasPl&&!n.hasBs){panel.hidden=true;panel.innerHTML='';return;}
+ let lineCount=0,gross=null;try{lineCount=allocator.getLines().length;gross=allocator.getFigures().gross;}catch{}
+ const item=(state,title,text)=>'<li class="check-'+state+'"><b>'+({ok:'OK',wrong:'Contact client',wait:'Waiting',info:'Note'}[state])+'</b><span><strong>'+title+'</strong> '+text+'</span></li>',bsCount=rows.filter(r=>r.include).length,r=reconcile(rows,controls);
+ const items=[
+  item(bsCount?'ok':'wait','Balance sheet file.',bsCount?escape(plural(bsCount,'line'))+' read from '+escape(fileName||'the pasted text')+'.':d.hasBs?'No balance sheet lines were found in '+escape(fileName)+'. Open step 2 to see why.':'Not added yet.'),
+  item(lineCount?'ok':'wait','P&amp;L file.',lineCount?escape(plural(lineCount,'expense line'))+' read'+(Number.isSafeInteger(gross)?', total income '+escape(usd(gross)):'')+'.':d.hasPl&&d.hasBs?'No P&amp;L was found in the balance sheet file. Add the P&amp;L file above.':'Not added yet.'),
+  !d.hasBs?item('wait','Balance sheet date.','Waiting for the balance sheet.'):d.balanceSheet.state==='ok'?item('ok','Balance sheet date.','Dated '+escape(longDate(d.balanceSheet.found.asOf))+', the last day of '+escape(d.expected.label)+'.'):d.balanceSheet.state==='wrong'?item('wrong','Balance sheet date.','Dated '+escape(longDate(d.balanceSheet.found.asOf))+'; it should be '+escape(longDate(d.expected.end))+'.'):item('info','Balance sheet date.',d.expected?'The date could not be read from the statement. Check that it is dated '+escape(longDate(d.expected.end))+'.':'Choose the reporting year and period above.'),
+  !d.hasPl?item('wait','P&amp;L dates.','Waiting for the P&amp;L.'):d.profitLoss.state==='ok'?item('ok','P&amp;L dates.','Covers '+escape(range(d.profitLoss.found))+'.'):d.profitLoss.state==='wrong'?item('wrong','P&amp;L dates.','Covers '+escape(range(d.profitLoss.found))+'; it should cover '+escape(longDate(d.expected.start))+' to '+escape(longDate(d.expected.end))+'.'):item('info','P&amp;L dates.',d.expected?'The dates could not be read from the statement. Check that it covers '+escape(longDate(d.expected.start))+' to '+escape(longDate(d.expected.end))+'.':'Choose the reporting year and period above.'),
+  n.state==='waiting'?item('wait','Net income.','Waiting for '+(!n.hasBs?'the balance sheet':'the P&amp;L’s net income')+'.'):n.state==='none'?item('info','Net income.','The balance sheet has no net income line, so it cannot be compared with the P&amp;L’s '+escape(usd(n.pl))+'.'):n.state==='ok'?item('ok','Net income.','The P&amp;L and the balance sheet both show '+escape(usd(n.bs.cents))+(n.diff?' (within $1)':'')+'.'):item('wrong','Net income.','The P&amp;L shows '+escape(usd(n.pl))+' and the balance sheet shows '+escape(usd(n.bs.cents))+'.'),
+  !bsCount?'':r.difference===0?item('ok','Balance sheet balances.','Assets equal liabilities plus equity.'):item('info','Balance sheet balances.','Not yet: the difference is '+escape(usd(r.difference))+'. This is worked through in step 2 and is not a client question until then.'),
+ ];
+ panel.hidden=false;
+ panel.innerHTML=dateAlertHtml(d,'both')+(n.state==='wrong'?netAlertHtml(n,d):'')+'<h3>Initial checks</h3><ul class="check-list">'+items.join('')+'</ul>';
 }
 document.addEventListener('financialDataChanged',()=>setTimeout(renderNetIncomeCheck,0));
-['scheduleNet'].forEach(id=>['input','change'].forEach(type=>$(id).addEventListener(type,()=>setTimeout(renderNetIncomeCheck,0))));
+['scheduleNet','reportYear','xmlPeriod'].forEach(id=>['input','change'].forEach(type=>$(id).addEventListener(type,()=>setTimeout(renderNetIncomeCheck,20))));
 setTimeout(renderNetIncomeCheck,0);
+
+// ---- Statements intake (step 1): each box hands its file to the existing upload in step 2
+// or step 3, so the file is read exactly as before. The balance sheet is read first because
+// the P&L uses the company name it supplies. With no separate P&L file, the P&L is read
+// from the balance sheet file. ----
+function handFile(input,file){const t=new DataTransfer();t.items.add(file);input.files=t.files;input.dispatchEvent(new Event('change',{bubbles:true}));}
+const whenIdle=id=>new Promise(done=>{const tick=()=>$(id).disabled?setTimeout(tick,150):done();setTimeout(tick,250);});
+let intakeQueue=Promise.resolve();const intakeSay=text=>{$('intakeStatus').textContent=text;};
+async function intakeProfitLoss(){const pl=$('intakePl').files[0];if(pl){intakeSay('Reading the P&L…');handFile($('expenseFile'),pl);}else{if(!rawLines.length)return;intakeSay('Looking for the P&L in the balance sheet file…');$('useStatement').click();}await whenIdle('expenseFile');}
+$('intakeBs').addEventListener('change',()=>{const file=$('intakeBs').files[0];if(!file)return;intakeQueue=intakeQueue.then(async()=>{intakeSay('Reading the balance sheet…');handFile($('file'),file);await whenIdle('file');await intakeProfitLoss();intakeSay('Both statements were read. Review the initial checks, then continue to step 2.');renderNetIncomeCheck();}).catch(e=>intakeSay(String(e.message||e)));});
+$('intakePl').addEventListener('change',()=>{if(!$('intakePl').files[0])return;intakeQueue=intakeQueue.then(async()=>{await whenIdle('file');await intakeProfitLoss();intakeSay(rawLines.length?'Both statements were read. Review the initial checks, then continue to step 2.':'The P&L was read. Add the balance sheet to finish the initial checks.');renderNetIncomeCheck();}).catch(e=>intakeSay(String(e.message||e)));});
 
 // ---- Billing for SFC-only work (step 5). The fee comes from the client type; the row is
 // saved in Airtable only after the server's preview is confirmed. ----
@@ -349,7 +399,7 @@ $('copyBilling').onclick=async()=>{const text=$('billingDescription').value;if(!
 renderBilling();
 
 // ---- Steps: the page is worked through five steps, each showing where it stands ----
-const stepNames=['Client','Balance sheet','Profit and loss','Checks and equity','Enter in NMLS'];
+const stepNames=['Client and statements','Balance sheet','Profit and loss','Checks and equity','Enter in NMLS'];
 let currentStep=1;
 function stepStates(){
  const r=reconcile(rows,controls),meta={company:$('company').value.trim(),date:$('date').value,entity:$('entityType').value};
