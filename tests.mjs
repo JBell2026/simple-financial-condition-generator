@@ -49,4 +49,10 @@ assert.throws(()=>exportXml({...r,roundingDifference:1},{date:'2026-09-30',perio
  // Current liabilities: an account the statement lists there but that sits on a long-term line.
  const cl=parseLines(['Balance Sheet','Assets','Checking $10,000.00','Total Assets $10,000.00','Liabilities','Current Liabilities','Accounts payable $3,000.00','Owner loan $12.00','Total Current Liabilities $3,012.00','Total Liabilities $3,012.00','Equity','Retained earnings $6,988.00','Total Equity $6,988.00','Total Liabilities and Equity $10,000.00'],{entity:'llc'});
  cl.rows.find(x=>x.label==='Owner loan').code='B140';const cr=reconcile(cl.rows,cl.controls);assert.deepEqual(cr.issues,[]);assert.match(cr.warnings.join(' '),/lists Owner loan under current liabilities \(\$12\), and it is assigned to B140\./);}
+// The balance sheet's own net income line, for the cross-check against the P&L.
+{const {balanceSheetNetIncome}=await import('./dist/engine.mjs');const eq=(label,cents,extra={})=>({include:true,section:'Equity',label,cents,...extra});
+ for(const label of ['Net Income','Net income for the period','Net Income (Loss)','Current Year Earnings','Net Loss','Profit for the year','Net income YTD','Current year net income'])assert.equal(balanceSheetNetIncome([eq('Retained Earnings',500000),eq(label,2500000)])?.cents,2500000,label);
+ for(const label of ['Retained Earnings','Opening retained earnings','Members equity','Owner draws','Net assets','Accumulated earnings','Prior year net income'])assert.equal(balanceSheetNetIncome([eq(label,2500000)]),null,label);
+ assert.equal(balanceSheetNetIncome([eq('Net Income',2500000,{include:false})]),null);assert.equal(balanceSheetNetIncome([{include:true,section:'Assets',label:'Net income',cents:1}]),null);assert.equal(balanceSheetNetIncome([]),null);
+ assert.deepEqual(balanceSheetNetIncome([eq('Net Income',-120000)]),{cents:-120000,labels:['Net Income']});}
 console.log('Classification differences from a statement subtotal are notes, not blocks.');

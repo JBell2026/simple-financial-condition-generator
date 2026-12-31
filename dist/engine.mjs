@@ -59,6 +59,14 @@ export function reportingDate(year,period){
  const ends={MCRQ1:'03-31',MCRQ2:'06-30',MCRQ3:'09-30',MCRQ4:'12-31',MCRANNUAL:'12-31'};
  return /^\d{4}$/.test(String(year))&&formVersion(year)&&ends[period]?String(year)+'-'+ends[period]:'';
 }
+// The balance sheet's own net income for the period: the equity line a statement prints as
+// "Net income", "Net income for the period", "Current year earnings" and the like. Returns
+// null when the statement has no such line (retained earnings alone does not count).
+const netIncomeLine=/^(?:(?:current|this)\s+(?:year|period)(?:['’]s)?\s+)?(?:net\s+)?(?:income|profit|earnings|loss)(?:\s*\/?\s*\(?(?:loss|income|profit)\)?)?(?:\s+(?:for|during)\s+the\s+(?:period|year|quarter|months?)(?:\s+(?:ended|ending)\b.*)?|\s+(?:ytd|year\s+to\s+date|to\s+date))?$|^(?:ytd|year\s+to\s+date)\s+(?:net\s+)?(?:income|profit|earnings)$/i;
+export function balanceSheetNetIncome(rows){
+ const lines=(rows||[]).filter(r=>r.include&&r.section==='Equity'&&Number.isSafeInteger(r.cents)&&netIncomeLine.test(String(r.label||'').trim())&&!/retained|accumulated|undistributed|prior/i.test(r.label));
+ return lines.length?{cents:lines.reduce((t,r)=>t+r.cents,0),labels:lines.map(r=>r.label)}:null;
+}
 export const scheduleOFields=Object.keys(fcSchema.ScheduleOSection);
 // Column 5 is "Residential portfolio management and all other ($)". Interest income not
 // reported elsewhere (C060) goes there as well as in Total (Jim's rule, 2026-12-29).

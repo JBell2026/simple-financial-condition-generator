@@ -7,7 +7,7 @@ import {mountCombined} from './combined.mjs';
 import {mountAllocator} from './expenses.mjs';
 import {dReviewRows,dFieldMap} from './schedule-d.mjs';
 import {recall,rememberAccount,forget,savedCount,memoryKey} from './client-memory.mjs';
-import {fields,equityFields,suggestEquity,amount as exactAmount,rounded,parseLines,reconcile,reportingDate,formVersion,scheduleOFieldsFor,needsOcr,amountColumns,selectAmountsByPage,tidyLabel,plural,wholeCents,usd} from './engine.mjs';
+import {fields,equityFields,suggestEquity,balanceSheetNetIncome,amount as exactAmount,rounded,parseLines,reconcile,reportingDate,formVersion,scheduleOFieldsFor,needsOcr,amountColumns,selectAmountsByPage,tidyLabel,plural,wholeCents,usd} from './engine.mjs';
 // Amounts typed or read in this section are whole dollars.
 const amount=value=>wholeCents(exactAmount(value));
 import * as pdfjs from './vendor/pdf.mjs';
@@ -314,6 +314,26 @@ document.querySelectorAll('label.upload').forEach(box=>{
 });
 // A file dropped anywhere else would make the browser open it and leave the page, losing the work in progress.
 ['dragover','drop'].forEach(type=>window.addEventListener(type,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();}));
+
+// ---- Net income cross-check, at the top of step 3: the net income printed on the P&L
+// against the net income line in the balance sheet's equity section. A difference is a
+// question for the client, so it gets its own alert; it does not block the download. ----
+function renderNetIncomeCheck(){
+ const box=$('netIncomeCheck'),bs=balanceSheetNetIncome(rows);let pl=null;try{pl=allocator.getFigures().reportedNet;}catch{}
+ const hasBs=rows.some(r=>r.include),hasPl=Number.isSafeInteger(pl);
+ box.className='net-check';box.setAttribute('role','status');
+ if(!hasBs&&!hasPl){box.hidden=true;box.innerHTML='';return;}
+ box.hidden=false;
+ if(!hasBs||!hasPl){box.innerHTML='<strong>Net income check.</strong> Waiting for '+(!hasBs?'the balance sheet (step 2)':'the net income from the P&amp;L')+'.';return;}
+ if(!bs){box.innerHTML='<strong>Net income check.</strong> The balance sheet has no net income line in its equity section, so it cannot be compared with the P&amp;L’s '+escape(usd(pl))+'.';return;}
+ const diff=pl-bs.cents,line=bs.labels.length>1?'lines “'+bs.labels.join('”, “')+'”':'line “'+bs.labels[0]+'”';
+ if(Math.abs(diff)<=100){box.classList.add('ok');box.innerHTML='<strong>Net income matches.</strong> The P&amp;L shows '+escape(usd(pl))+' and the balance sheet '+escape(line)+' shows '+escape(usd(bs.cents))+(diff?' (a $1 rounding difference)':'')+'.';return;}
+ box.classList.add('alert');box.setAttribute('role','alert');
+ box.innerHTML='<strong>Contact the client: net income does not match.</strong><span>The P&amp;L shows net income of '+escape(usd(pl))+'. The balance sheet '+escape(line)+' shows '+escape(usd(bs.cents))+'. The difference is '+escape(usd(Math.abs(diff)))+'.</span><span>The two statements should agree for the same period. Ask the client which figure is right, or for statements covering the same dates, before filing.</span>';
+}
+document.addEventListener('financialDataChanged',()=>setTimeout(renderNetIncomeCheck,0));
+['scheduleNet'].forEach(id=>['input','change'].forEach(type=>$(id).addEventListener(type,()=>setTimeout(renderNetIncomeCheck,0))));
+setTimeout(renderNetIncomeCheck,0);
 
 // ---- Billing for SFC-only work (step 5). The fee comes from the client type; the row is
 // saved in Airtable only after the server's preview is confirmed. ----
